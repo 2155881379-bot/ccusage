@@ -42,7 +42,14 @@ This runs the API on port 4317 and the Vite dev server on 5173 with `/api` proxi
   `rust/target/release`, `rust/target/debug`, then `ccusage` on `PATH`.
 - `PORT` — server port, default `4317`.
 
-The server binds to `127.0.0.1` only.
+For example:
+
+```bash
+CCUSAGE_BIN=/path/to/ccusage PORT=4318 pnpm --filter @ccusage/usage-ui start
+```
+
+The server binds to `127.0.0.1` only. It runs the CLI once at startup and keeps
+the Report in memory; Refresh re-runs it with `?refresh=1`.
 
 ## API
 

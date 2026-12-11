@@ -12,6 +12,7 @@
 		periodRows,
 		sessionRows,
 		stateToQuery,
+		type ModelTotal,
 		type RangeKey,
 		type UsagePayload,
 		type UsageState,
@@ -176,6 +177,27 @@
 	});
 </script>
 
+{#snippet viewTabs()}
+	<div class="tabs" role="tablist" aria-label="Table view">
+		{#each VIEW_TABS as [key, label] (key)}
+			<button
+				class="tab"
+				class:is-on={state.view === key}
+				type="button"
+				role="tab"
+				aria-selected={state.view === key}
+				onclick={() => setView(key)}
+			>
+				{label}
+			</button>
+		{/each}
+	</div>
+{/snippet}
+
+{#snippet modelName(model: ModelTotal)}
+	{model.modelName}{#if model.missingPricing}<span class="badge">unpriced</span>{/if}{#if model.estimatedPricing}<span class="badge badge-est" title="estimated pricing">est.</span>{/if}
+{/snippet}
+
 {#if payload === null && error !== null}
 	<main class="shell">
 		<section class="error" role="alert">
@@ -241,7 +263,7 @@
 						aria-pressed={state.agent === 'all'}
 						onclick={() => setAgent('all')}
 					>
-						<span class="agent-name"><span class="dot" style="background: var(--ink)"></span>All agents</span>
+						<span class="agent-name" title="All agents"><span class="dot" style="background: var(--ink)"></span>All agents</span>
 						<span class="agent-value">{money(view?.kpis.allCost)}</span>
 						<span class="agent-track">
 							<span class="agent-fill" style="width: 100%; background: var(--ink)"></span>
@@ -255,7 +277,7 @@
 							aria-pressed={state.agent === entry.agent}
 							onclick={() => setAgent(entry.agent)}
 						>
-							<span class="agent-name">
+							<span class="agent-name" title={agentLabel(entry.agent)}>
 								<span class="dot" style="background: {agentColor(entry.agent)}"></span>
 								{agentLabel(entry.agent)}
 							</span>
@@ -285,8 +307,36 @@
 			{/if}
 
 			{#if view === null}
-				<section class="state" role="status">
-					No daily usage found in the loaded data. Refresh to read the CLI again.
+				<header class="main-head">
+					<div>
+						<h2>{agentName}</h2>
+						<p class="muted">The ccusage CLI returned no daily usage rows.</p>
+					</div>
+					<div class="main-actions">
+						{@render viewTabs()}
+						<button
+							class="refresh"
+							type="button"
+							onclick={() => load(true)}
+							disabled={loading || refreshing}
+						>
+							{refreshing ? 'Refreshing…' : 'Refresh'}
+						</button>
+					</div>
+				</header>
+
+				<section class="kpis" aria-label="Usage totals">
+					{#each [['Cost', money(0)], ['Tokens', tokens(0)], ['Sessions', '0'], ['Avg / day', money(0)]] as [label, value]}
+						<div class="kpi">
+							<span>{label}</span>
+							<strong>{value}</strong>
+							<em>no daily usage</em>
+						</div>
+					{/each}
+				</section>
+
+				<section class="panel" role="status">
+					<p class="empty">No usage in this window. Refresh to read the CLI again.</p>
 				</section>
 			{:else}
 				<header class="main-head">
@@ -305,20 +355,7 @@
 						</p>
 					</div>
 					<div class="main-actions">
-						<div class="tabs" role="tablist" aria-label="Table view">
-							{#each VIEW_TABS as [key, label] (key)}
-								<button
-									class="tab"
-									class:is-on={state.view === key}
-									type="button"
-									role="tab"
-									aria-selected={state.view === key}
-									onclick={() => setView(key)}
-								>
-									{label}
-								</button>
-							{/each}
-						</div>
+						{@render viewTabs()}
 						<button
 							class="refresh"
 							type="button"
@@ -429,7 +466,7 @@
 									aria-pressed={state.agent === entry.agent}
 									onclick={() => setAgent(entry.agent)}
 								>
-									<span class="agent-bar-label">
+									<span class="agent-bar-label" title={agentLabel(entry.agent)}>
 										<span class="dot" style="background: {agentColor(entry.agent)}"></span>
 										{agentLabel(entry.agent)}
 									</span>
@@ -463,7 +500,7 @@
 									{#each topModels as model (model.modelName)}
 										<tr>
 											<td>
-												{model.modelName}{#if model.missingPricing}<span class="badge">unpriced</span>{/if}
+												{@render modelName(model)}
 											</td>
 											<td class="num">{money(model.cost)}</td>
 											<td class="num">{tokens(model.tokens)}</td>
@@ -552,7 +589,14 @@
 									{#each tableRows as row (row.key)}
 										<tr
 											class:is-on={row.key === activeRow?.key}
+											tabindex="0"
 											onclick={() => (selected = row.key)}
+											onkeydown={(event) => {
+												if (event.key === 'Enter' || event.key === ' ') {
+													event.preventDefault();
+													selected = row.key;
+												}
+											}}
 										>
 											<td class="mono">{rowLabel(row)}</td>
 											<td>
@@ -585,7 +629,7 @@
 									{#each activeRow.models as model (model.modelName)}
 										<div class="detail-bar">
 											<div class="detail-bar-label" title={model.modelName}>
-												{model.modelName}{#if model.missingPricing}<span class="badge">unpriced</span>{/if}
+												{@render modelName(model)}
 											</div>
 											<div class="agent-bar-track">
 												<div
@@ -610,7 +654,7 @@
 										<tbody>
 											{#each activeRow.models as model (model.modelName)}
 												<tr>
-													<td>{model.modelName}</td>
+													<td>{@render modelName(model)}</td>
 													<td class="num">{tokens(model.inputTokens)}</td>
 													<td class="num">{tokens(model.outputTokens)}</td>
 													<td class="num">{tokens(model.cacheReadTokens)}</td>
@@ -664,7 +708,7 @@
 								{#each activeSession.models as model (model.modelName)}
 									<div class="detail-bar">
 										<div class="detail-bar-label" title={model.modelName}>
-											{model.modelName}{#if model.missingPricing}<span class="badge">unpriced</span>{/if}
+											{@render modelName(model)}
 										</div>
 										<div class="agent-bar-track">
 											<div
@@ -692,7 +736,7 @@
 									<tbody>
 										{#each activeSession.models as model (model.modelName)}
 											<tr>
-												<td>{model.modelName}</td>
+												<td>{@render modelName(model)}</td>
 												<td class="num">{tokens(model.inputTokens)}</td>
 												<td class="num">{tokens(model.outputTokens)}</td>
 												<td class="num">{tokens(model.cacheReadTokens)}</td>

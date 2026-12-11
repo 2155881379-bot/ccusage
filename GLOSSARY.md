@@ -55,8 +55,12 @@ One **Report** inside a single CLI output produced with `--sections`.
 _Avoid_: view
 
 **View**:
-A screen in the usage UI: Overview, Breakdown, or Sessions.
-_Avoid_: report, page
+The table granularity in the usage UI: Daily, Weekly, Monthly, or Sessions.
+_Avoid_: report, page, screen
+
+**Breakdown**:
+The per-**Model** split of **Cost** and **Tokens** for a **Period** row or **Session**.
+_Avoid_: detail, drill-down
 
 **Period**:
 The bucket key of a **Report** row: a date, a week, a month, or a session ID. Internal and JSON-only; never a UI term.

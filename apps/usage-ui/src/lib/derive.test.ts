@@ -257,7 +257,13 @@ void test('aggregates Models for the current selection and propagates unpriced',
 				{
 					agent: 'claude',
 					modelBreakdowns: [
-						{ modelName: 'opus', cost: 3, inputTokens: 10, outputTokens: 5 },
+						{
+							modelName: 'opus',
+							cost: 3,
+							inputTokens: 10,
+							outputTokens: 5,
+							estimatedPricing: true,
+						},
 						{
 							modelName: 'sonnet',
 							cost: 1,
@@ -297,11 +303,12 @@ void test('aggregates Models for the current selection and propagates unpriced',
 			model.cost,
 			model.tokens,
 			model.missingPricing,
+			model.estimatedPricing,
 		]),
 		[
-			['opus', 5, 17, false],
-			['sonnet', 1, 175, false],
-			['unpriced', 0, 8, true],
+			['opus', 5, 17, false, true],
+			['sonnet', 1, 175, false, false],
+			['unpriced', 0, 8, true, false],
 		],
 	);
 	assert.deepEqual(modelTotals(models, 'gemini'), []);
@@ -499,6 +506,7 @@ void test('extracts one Agent per table row and orders its breakdown by Cost', (
 		cacheCreationTokens: 0,
 		cacheReadTokens: 0,
 		missingPricing: false,
+		estimatedPricing: false,
 	});
 });
 

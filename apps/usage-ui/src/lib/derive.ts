@@ -24,6 +24,7 @@ export type ModelUsage = {
 	cacheCreationTokens?: number;
 	cacheReadTokens?: number;
 	missingPricing?: boolean;
+	estimatedPricing?: boolean;
 };
 
 export type AgentUsage = {
@@ -167,6 +168,7 @@ export type ModelTotal = {
 	cacheCreationTokens: number;
 	cacheReadTokens: number;
 	missingPricing: boolean;
+	estimatedPricing: boolean;
 };
 
 export type PeriodView = 'daily' | 'weekly' | 'monthly';
@@ -198,6 +200,7 @@ export function modelTotals(rows: DailyRow[], agent: string): ModelTotal[] {
 				cacheCreationTokens: 0,
 				cacheReadTokens: 0,
 				missingPricing: false,
+				estimatedPricing: false,
 			};
 			const inputTokens = model.inputTokens ?? 0;
 			const outputTokens = model.outputTokens ?? 0;
@@ -210,6 +213,7 @@ export function modelTotals(rows: DailyRow[], agent: string): ModelTotal[] {
 			current.cacheReadTokens += cacheReadTokens;
 			current.tokens += inputTokens + outputTokens + cacheCreationTokens + cacheReadTokens;
 			current.missingPricing ||= model.missingPricing === true;
+			current.estimatedPricing ||= model.estimatedPricing === true;
 			totals.set(model.modelName, current);
 		}
 	}

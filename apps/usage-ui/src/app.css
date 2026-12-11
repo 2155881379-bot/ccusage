@@ -35,6 +35,11 @@ button {
 	color: inherit;
 }
 
+:where(button, [tabindex]):focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 2px;
+}
+
 h1,
 h2,
 h3,
@@ -244,6 +249,7 @@ p {
 }
 
 .main-head h2 {
+	overflow-wrap: anywhere;
 	font-size: 24px;
 	letter-spacing: -0.02em;
 }
@@ -537,6 +543,7 @@ code {
 .table td {
 	padding: 8px;
 	border-bottom: 1px solid var(--line);
+	overflow-wrap: anywhere;
 	vertical-align: middle;
 }
 
@@ -558,6 +565,11 @@ code {
 	font-size: 9px;
 	letter-spacing: 0.06em;
 	text-transform: uppercase;
+}
+
+.badge-est {
+	background: #ece5d8;
+	color: var(--muted);
 }
 
 .empty {
@@ -609,6 +621,7 @@ code {
 	background: var(--accent-soft);
 }
 
+.period-table tbody tr:focus-visible,
 .sessions-table tbody tr:focus-visible {
 	outline: 2px solid var(--accent);
 	outline-offset: -2px;
@@ -639,6 +652,10 @@ code {
 	font-weight: 600;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+}
+
+.detail-tokens {
+	min-width: 380px;
 }
 
 /* Session drawer */
