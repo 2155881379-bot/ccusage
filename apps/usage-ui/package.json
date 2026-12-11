@@ -1,0 +1,19 @@
+{
+	"name": "@ccusage/usage-ui",
+	"version": "0.0.0",
+	"private": true,
+	"description": "Local web UI for exploring ccusage usage data",
+	"type": "module",
+	"scripts": {
+		"build": "vite build",
+		"dev": "node scripts/dev.ts",
+		"start": "node src/server/main.ts",
+		"test": "node --test 'src/**/*.test.ts'"
+	},
+	"devDependencies": {
+		"@sveltejs/vite-plugin-svelte": "catalog:usage-ui",
+		"@types/node": "catalog:types",
+		"svelte": "catalog:usage-ui",
+		"vite": "catalog:usage-ui"
+	}
+}

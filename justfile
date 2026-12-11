@@ -1,5 +1,6 @@
 mod ccusage 'apps/ccusage'
 mod telemetry
+mod usage-ui 'apps/usage-ui'
 mod docs
 mod rust
 
@@ -49,13 +50,17 @@ build: ccusage::build docs::build
 typecheck:
     oxlint .
 
+# Run the throwaway usage UI prototype against local usage data
+ui-prototype:
+    node apps/usage-ui-prototype/serve.mjs
+
 # Run the full test suite (Rust workspace + Node test) in parallel
 [parallel]
 test: rust::test test-node
 
 # Run the TypeScript package and tooling tests
 test-node: && telemetry::test
-    TZ=UTC node --test 'apps/ccusage/**/*.test.ts' 'nix/tools/**/*.test.ts'
+    TZ=UTC node --test 'apps/ccusage/**/*.test.ts' 'apps/usage-ui/**/*.test.ts' 'nix/tools/**/*.test.ts'
 
 # Generate real-sized benchmark fixtures for PR performance comparisons; `--size-mib`, `--codex-size-mib`, `--grok-size-mib`, and `--opencode-size-mib` shrink each one
 [positional-arguments]

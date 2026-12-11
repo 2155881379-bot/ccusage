@@ -220,6 +220,16 @@ catalogs:
     '@types/react':
       specifier: ^19.3.3
       version: 19.3.3
+  usage-ui:
+    '@sveltejs/vite-plugin-svelte':
+      specifier: ^7.3.2
+      version: 7.3.2
+    svelte:
+      specifier: ^5.60.2
+      version: 5.60.2
+    vite:
+      specifier: ^8.4.1
+      version: 8.4.1
 
 importers:
 
@@ -249,6 +259,21 @@ importers:
       '@ccusage/ccusage-win32-x64':
         specifier: workspace:*
         version: link:../../packages/ccusage-win32-x64
+
+  apps/usage-ui:
+    devDependencies:
+      '@sveltejs/vite-plugin-svelte':
+        specifier: catalog:usage-ui
+        version: 7.3.2(svelte@5.60.2)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+      '@types/node':
+        specifier: catalog:types
+        version: 26.6.11
+      svelte:
+        specifier: catalog:usage-ui
+        version: 5.60.2
+      vite:
+        specifier: catalog:usage-ui
+        version: 8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
 
   docs:
     devDependencies:

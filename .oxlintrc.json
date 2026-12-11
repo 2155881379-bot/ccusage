@@ -8,6 +8,7 @@
 		".void",
 		".git",
 		".claude/settings.local.json",
+		"apps/usage-ui-prototype",
 		"nix/tools/models-dev-gen/gen.ts"
 	],
 	"options": {
