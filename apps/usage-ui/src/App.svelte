@@ -19,13 +19,9 @@
 		type ViewKey,
 	} from './lib/derive.ts';
 	import { formatDay, formatMonth, money, percent, tokens } from './lib/format.ts';
+	import { LOCALES, LOCALE_STORAGE_KEY, getDict, readLocale, type Locale } from './lib/i18n.ts';
 
-	const VIEW_TABS: readonly (readonly [ViewKey, string])[] = [
-		['daily', 'Daily'],
-		['weekly', 'Weekly'],
-		['monthly', 'Monthly'],
-		['sessions', 'Sessions'],
-	];
+	const VIEW_TABS: readonly ViewKey[] = ['daily', 'weekly', 'monthly', 'sessions'];
 
 	type LoadError = {
 		message: string;
@@ -46,6 +42,7 @@
 	}
 
 	let state = $state<UsageState>(parseState(location.search));
+	let locale = $state<Locale>(readLocale(localStorage.getItem(LOCALE_STORAGE_KEY), navigator.language));
 	let payload = $state<UsagePayload | null>(null);
 	let error = $state<LoadError | null>(null);
 	let loading = $state(true);
@@ -55,8 +52,9 @@
 	let closeButton = $state<HTMLButtonElement | null>(null);
 
 	const view = $derived(payload === null ? null : deriveUsage(payload, state));
-	const agentName = $derived(state.agent === 'all' ? 'All agents' : agentLabel(state.agent));
-	const viewLabel = $derived(VIEW_TABS.find(([key]) => key === state.view)?.[1] ?? 'Daily');
+	const t = $derived(getDict(locale));
+	const agentName = $derived(state.agent === 'all' ? t.allAgents : agentLabel(state.agent));
+	const viewLabel = $derived(t.tabs[state.view]);
 	const periodView = $derived(state.view === 'sessions' ? null : state.view);
 	const tableRows = $derived(
 		payload === null || view === null || periodView === null
@@ -79,6 +77,10 @@
 	);
 	const sessionDetailMax = $derived(activeSession?.models[0]?.cost ?? 1);
 
+	$effect(() => {
+		localStorage.setItem(LOCALE_STORAGE_KEY, locale);
+		document.documentElement.lang = locale === 'zh' ? 'zh-CN' : 'en';
+	});
 	$effect(() => {
 		if (activeSession !== null) closeButton?.focus();
 	});
@@ -143,7 +145,7 @@
 	}
 
 	function rowLabel(row: { period: string }): string {
-		return state.view === 'monthly' ? formatMonth(row.period) : formatDay(row.period);
+		return state.view === 'monthly' ? formatMonth(row.period, locale) : formatDay(row.period, locale);
 	}
 
 	function openSession(trigger: HTMLElement, id: string): void {
@@ -157,7 +159,11 @@
 	}
 
 	function rangeLabel(range: RangeKey): string {
-		return range === 'all' ? 'All time' : `Last ${range}d`;
+		return range === 'all' ? t.rangeAll : t.rangeDays(Number(range));
+	}
+
+	function setLocale(next: Locale): void {
+		locale = next;
 	}
 
 	onMount(() => {
@@ -178,8 +184,8 @@
 </script>
 
 {#snippet viewTabs()}
-	<div class="tabs" role="tablist" aria-label="Table view">
-		{#each VIEW_TABS as [key, label] (key)}
+	<div class="tabs" role="tablist" aria-label={t.tableView}>
+		{#each VIEW_TABS as key (key)}
 			<button
 				class="tab"
 				class:is-on={state.view === key}
@@ -188,6 +194,22 @@
 				aria-selected={state.view === key}
 				onclick={() => setView(key)}
 			>
+				{t.tabs[key]}
+			</button>
+		{/each}
+	</div>
+{/snippet}
+
+{#snippet localeSwitch()}
+	<div class="chips locale-chips" role="group" aria-label={t.language}>
+		{#each LOCALES as [key, label] (key)}
+			<button
+				class="chip"
+				class:is-on={locale === key}
+				type="button"
+				aria-pressed={locale === key}
+				onclick={() => setLocale(key)}
+			>
 				{label}
 			</button>
 		{/each}
@@ -195,50 +217,50 @@
 {/snippet}
 
 {#snippet modelName(model: ModelTotal)}
-	{model.modelName}{#if model.missingPricing}<span class="badge">unpriced</span>{/if}{#if model.estimatedPricing}<span class="badge badge-est" title="estimated pricing">est.</span>{/if}
+	{model.modelName}{#if model.missingPricing}<span class="badge">{t.unpriced}</span>{/if}{#if model.estimatedPricing}<span class="badge badge-est" title={t.estimatedTitle}>{t.estBadge}</span>{/if}
 {/snippet}
 
 {#if payload === null && error !== null}
 	<main class="shell">
 		<section class="error" role="alert">
-			<h2>Could not read usage</h2>
+			<h2>{t.errorTitle}</h2>
 			<p>{error.message}</p>
 			{#if error.command}
-				<p class="muted">Command: <code>{error.command}</code></p>
+				<p class="muted">{t.commandPrefix}<code>{error.command}</code></p>
 			{/if}
 			{#if error.stderrTail}
 				<pre>{error.stderrTail}</pre>
 			{/if}
-			<p class="muted">Set <code>CCUSAGE_BIN</code> to point at a ccusage binary, then retry.</p>
-			<button class="refresh" type="button" onclick={() => load()}>Retry</button>
+			<p class="muted">{t.ccusageHint}</p>
+			<button class="refresh" type="button" onclick={() => load()}>{t.retry}</button>
 		</section>
 	</main>
 {:else if payload === null}
 	<main class="shell">
 		<div class="kpis" aria-hidden="true">
-			{#each ['Cost', 'Tokens', 'Sessions', 'Avg / day'] as label}
+			{#each [t.kpiCost, t.kpiTokens, t.kpiSessions, t.kpiAvgDay] as label}
 				<div class="kpi skeleton"><span>{label}</span><span class="bar"></span></div>
 			{/each}
 		</div>
-		<p class="state" aria-live="polite">Reading usage from ccusage…</p>
+		<p class="state" aria-live="polite">{t.loading}</p>
 	</main>
 {:else}
 	<div class="app">
 		<aside class="rail">
 			<div class="rail-head">
-				<h1>Usage</h1>
+				<h1>{t.appName}</h1>
 				<p class="muted">
 					{#if view !== null}
-						{rangeLabel(state.range)} · {formatDay(view.window.start)} – {formatDay(view.window.end)}
+						{rangeLabel(state.range)} · {formatDay(view.window.start, locale)} – {formatDay(view.window.end, locale)}
 					{:else}
-						Local usage from the ccusage CLI
+						{t.appSubtitle}
 					{/if}
 				</p>
 			</div>
 
 			<section class="rail-section">
-				<h2 class="rail-label">Range</h2>
-				<div class="chips" role="group" aria-label="Range">
+				<h2 class="rail-label">{t.range}</h2>
+				<div class="chips" role="group" aria-label={t.range}>
 					{#each RANGE_OPTIONS as [key, label] (key)}
 						<button
 							class="chip"
@@ -253,8 +275,13 @@
 				</div>
 			</section>
 
+			<section class="rail-section">
+				<h2 class="rail-label">{t.language}</h2>
+				{@render localeSwitch()}
+			</section>
+
 			<section class="rail-section rail-agents">
-				<h2 class="rail-label">Agents</h2>
+				<h2 class="rail-label">{t.agents}</h2>
 				<div class="agent-list">
 					<button
 						class="agent-row"
@@ -263,7 +290,7 @@
 						aria-pressed={state.agent === 'all'}
 						onclick={() => setAgent('all')}
 					>
-						<span class="agent-name" title="All agents"><span class="dot" style="background: var(--ink)"></span>All agents</span>
+						<span class="agent-name" title={t.allAgents}><span class="dot" style="background: var(--ink)"></span>{t.allAgents}</span>
 						<span class="agent-value">{money(view?.kpis.allCost)}</span>
 						<span class="agent-track">
 							<span class="agent-fill" style="width: 100%; background: var(--ink)"></span>
@@ -310,7 +337,7 @@
 				<header class="main-head">
 					<div>
 						<h2>{agentName}</h2>
-						<p class="muted">The ccusage CLI returned no daily usage rows.</p>
+						<p class="muted">{t.noDailyRows}</p>
 					</div>
 					<div class="main-actions">
 						{@render viewTabs()}
@@ -320,38 +347,37 @@
 							onclick={() => load(true)}
 							disabled={loading || refreshing}
 						>
-							{refreshing ? 'Refreshing…' : 'Refresh'}
+							{refreshing ? t.refreshing : t.refresh}
 						</button>
 					</div>
 				</header>
 
-				<section class="kpis" aria-label="Usage totals">
-					{#each [['Cost', money(0)], ['Tokens', tokens(0)], ['Sessions', '0'], ['Avg / day', money(0)]] as [label, value]}
+				<section class="kpis" aria-label={t.kpiSection}>
+					{#each [[t.kpiCost, money(0)], [t.kpiTokens, tokens(0)], [t.kpiSessions, '0'], [t.kpiAvgDay, money(0)]] as [label, value]}
 						<div class="kpi">
 							<span>{label}</span>
 							<strong>{value}</strong>
-							<em>no daily usage</em>
+							<em>{t.kpiNoDaily}</em>
 						</div>
 					{/each}
 				</section>
 
 				<section class="panel" role="status">
-					<p class="empty">No usage in this window. Refresh to read the CLI again.</p>
+					<p class="empty">{t.emptyWindow}</p>
 				</section>
 			{:else}
 				<header class="main-head">
 					<div>
 						<h2>{agentName}</h2>
 						<p class="muted">
-							{rangeLabel(state.range)} · {formatDay(view.window.start)} – {formatDay(view.window.end)}
-							· {view.kpis.days} {view.kpis.days === 1 ? 'day' : 'days'} ·
+							{rangeLabel(state.range)} · {formatDay(view.window.start, locale)} – {formatDay(view.window.end, locale)}
+							· {t.days(view.kpis.days)} ·
 							{#if state.view === 'sessions'}
-								{sessionList.total} {sessionList.total === 1 ? 'session' : 'sessions'}
+								{t.sessionsCount(sessionList.total)}
 							{:else}
-								{tableRows.length} {tableRows.length === 1 ? 'row' : 'rows'}
+								{t.rows(tableRows.length)}
 							{/if}
-							· {view.agents.length}
-							{view.agents.length === 1 ? 'agent' : 'agents'}
+							· {t.agentsCount(view.agents.length)}
 						</p>
 					</div>
 					<div class="main-actions">
@@ -362,7 +388,7 @@
 							onclick={() => load(true)}
 							disabled={loading || refreshing}
 						>
-							{refreshing ? 'Refreshing…' : 'Refresh'}
+							{refreshing ? t.refreshing : t.refresh}
 						</button>
 					</div>
 				</header>
@@ -370,90 +396,90 @@
 				{#if state.agent !== 'all' && !view.hasUsage}
 					<section class="no-usage" role="status">
 						<div>
-							<strong>{agentLabel(state.agent)}</strong> has no recorded usage in
-							{rangeLabel(state.range).toLowerCase()}. Choose another range or go back to all agents.
+							{t.noUsageNotice(agentLabel(state.agent), rangeLabel(state.range).toLowerCase())}
 						</div>
 						<button class="refresh" type="button" onclick={() => setAgent('all')}>
-							Show all agents
+							{t.showAllAgents}
 						</button>
 					</section>
 				{/if}
 
-				<section class="kpis" aria-label="Usage totals">
+				<section class="kpis" aria-label={t.kpiSection}>
 					<div class="kpi">
-						<span>Cost</span>
+						<span>{t.kpiCost}</span>
 						<strong>{money(view.kpis.cost)}</strong>
 						<em>
 							{#if state.agent === 'all'}
-								{view.kpis.days} {view.kpis.days === 1 ? 'day' : 'days'} with usage
+								{t.daysWithUsage(view.kpis.days)}
 							{:else}
-								{percent(view.kpis.cost, view.kpis.allCost)}% of {money(view.kpis.allCost)}
+								{t.percentOfAll(percent(view.kpis.cost, view.kpis.allCost), money(view.kpis.allCost))}
 							{/if}
 						</em>
 					</div>
 					<div class="kpi">
-						<span>Tokens</span>
+						<span>{t.kpiTokens}</span>
 						<strong>{tokens(view.kpis.tokens)}</strong>
 						<em>
 							{#if state.agent === 'all'}
-								incl. cache
+								{t.inclCache}
 							{:else}
-								of {tokens(view.kpis.allTokens)}
+								{t.ofTotal(tokens(view.kpis.allTokens))}
 							{/if}
 						</em>
 					</div>
 					<div class="kpi">
-						<span>Sessions</span>
+						<span>{t.kpiSessions}</span>
 						<strong>{view.kpis.sessions}</strong>
 						<em>
 							{#if state.agent === 'all'}
-								with activity
+								{t.withActivity}
 							{:else}
-								of {view.kpis.allSessions}
+								{t.ofTotal(String(view.kpis.allSessions))}
 							{/if}
 						</em>
 					</div>
 					<div class="kpi">
-						<span>Avg / day</span>
+						<span>{t.kpiAvgDay}</span>
 						<strong>{money(view.kpis.averageCost)}</strong>
 						<em>
 							{state.agent === 'all'
-								? `across ${view.kpis.days} ${view.kpis.days === 1 ? 'day' : 'days'}`
-								: `all agents ${money(view.kpis.allAverageCost)}`}
+								? t.acrossDays(view.kpis.days)
+								: t.allAgentsAverage(money(view.kpis.allAverageCost))}
 						</em>
 					</div>
 				</section>
 
-				<section class="panel" aria-label="Cost per day">
+				<section class="panel" aria-label={t.costPerDay}>
 					<div class="panel-head">
-						<h2>Cost per day</h2>
+						<h2>{t.costPerDay}</h2>
 						<div class="chart-legend">
 							{#if state.agent !== 'all'}
-								<span class="legend"><span class="swatch swatch-compare"></span>All agents</span>
+								<span class="legend"><span class="swatch swatch-compare"></span>{t.allAgents}</span>
 							{/if}
 							<span class="legend"><span class="swatch" style="background: {chartColor}"></span>{agentName}</span>
 						</div>
 					</div>
 					{#if series === null || view.rows.length === 0}
-						<p class="empty-chart">No usage in this window.</p>
+						<p class="empty-chart">{t.noUsageInWindow}</p>
 					{:else}
 						<CostChart
 							primary={series.primary}
 							compare={series.compare}
 							color={chartColor}
 							label={agentName}
-							compareLabel="All agents"
+							compareLabel={t.allAgents}
+							{locale}
 						/>
 					{/if}
 				</section>
 
 				<div class="overview-grid">
-					<section class="panel" aria-label="Cost by agent">
+					<section class="panel" aria-label={t.costByAgent}>
 						<div class="panel-head">
-							<h2>Cost by agent</h2>
+							<h2>{t.costByAgent}</h2>
 							{#if state.agent !== 'all'}
 								<button class="link-btn" type="button" onclick={() => setAgent('all')}>
-									Show all agents
+									{t.showAllAgents}
 								</button>
 							{/if}
 						</div>
@@ -479,22 +505,22 @@
 									<span class="agent-bar-value">{money(entry.cost)}</span>
 								</button>
 							{:else}
-								<p class="empty">No agents in this window.</p>
+								<p class="empty">{t.noAgents}</p>
 							{/each}
 						</div>
 					</section>
 
-					<section class="panel" aria-label="Top models">
+					<section class="panel" aria-label={t.topModels}>
 						<div class="panel-head">
-							<h2>Top models</h2>
+							<h2>{t.topModels}</h2>
 							<span class="muted">{agentName}</span>
 						</div>
 						{#if topModels.length === 0}
-							<p class="empty">No model data for this selection.</p>
+							<p class="empty">{t.noModels}</p>
 						{:else}
 							<table class="table">
 								<thead>
-									<tr><th>Model</th><th class="num">Cost</th><th class="num">Tokens</th></tr>
+									<tr><th>{t.colModel}</th><th class="num">{t.colCost}</th><th class="num">{t.colTokens}</th></tr>
 								</thead>
 								<tbody>
 									{#each topModels as model (model.modelName)}
@@ -513,29 +539,29 @@
 				</div>
 
 				{#if state.view === 'sessions'}
-					<section class="panel" aria-label="Sessions">
+					<section class="panel" aria-label={t.sessions}>
 						<div class="panel-head">
-							<h2>Sessions</h2>
+							<h2>{t.sessions}</h2>
 							<span class="muted">
 								{#if sessionList.total > sessionList.rows.length}
-									showing {sessionList.rows.length} of {sessionList.total}
+									{t.showingOf(sessionList.rows.length, sessionList.total)}
 								{:else}
-									{sessionList.total} {sessionList.total === 1 ? 'session' : 'sessions'}
+									{t.sessionsCount(sessionList.total)}
 								{/if}
 							</span>
 						</div>
 						{#if sessionList.rows.length === 0}
-							<p class="empty">No sessions in this range.</p>
+							<p class="empty">{t.noSessions}</p>
 						{:else}
 							<div class="table-scroll">
 								<table class="table sessions-table">
 									<thead>
 										<tr>
-											<th>Session</th>
-											<th>Agent</th>
-											<th>Last activity</th>
-											<th class="num">Cost</th>
-											<th class="num">Tokens</th>
+											<th>{t.colSession}</th>
+											<th>{t.colAgent}</th>
+											<th>{t.colLastActivity}</th>
+											<th class="num">{t.colCost}</th>
+											<th class="num">{t.colTokens}</th>
 										</tr>
 									</thead>
 									<tbody>
@@ -553,7 +579,7 @@
 											>
 												<td class="mono">{row.shortId}</td>
 												<td>{agentLabel(row.agent)}</td>
-												<td>{formatDay(row.day)}</td>
+												<td>{formatDay(row.day, locale)}</td>
 												<td class="num">{money(row.cost)}</td>
 												<td class="num">{tokens(row.tokens)}</td>
 											</tr>
@@ -564,25 +590,25 @@
 						{/if}
 					</section>
 				{:else}
-					<section class="panel" aria-label="{viewLabel} detail">
+					<section class="panel" aria-label={t.detailTitle(viewLabel)}>
 						<div class="panel-head">
-							<h2>{viewLabel} detail</h2>
+							<h2>{t.detailTitle(viewLabel)}</h2>
 							<span class="muted">
-								{tableRows.length} {tableRows.length === 1 ? 'row' : 'rows'}
+								{t.rows(tableRows.length)}
 							</span>
 						</div>
 					{#if tableRows.length === 0}
-						<p class="empty">No rows in this range.</p>
+						<p class="empty">{t.noRows}</p>
 					{:else}
 						<div class="table-scroll">
 							<table class="table period-table">
 								<thead>
 									<tr>
-										<th>Period</th>
-										<th>Agent</th>
-										<th class="num">Cost</th>
-										<th class="num">Tokens</th>
-										<th>Top model</th>
+										<th>{t.colPeriod}</th>
+										<th>{t.colAgent}</th>
+										<th class="num">{t.colCost}</th>
+										<th class="num">{t.colTokens}</th>
+										<th>{t.colTopModel}</th>
 									</tr>
 								</thead>
 								<tbody>
@@ -601,7 +627,7 @@
 											<td class="mono">{rowLabel(row)}</td>
 											<td>
 												{state.agent === 'all'
-													? `${row.agentCount} ${row.agentCount === 1 ? 'agent' : 'agents'}`
+													? t.agentsCount(row.agentCount)
 													: agentLabel(state.agent)}
 											</td>
 											<td class="num">{money(row.cost)}</td>
@@ -616,13 +642,13 @@
 				</section>
 
 				{#if activeRow !== null && tableRows.length > 0}
-					<section class="panel" aria-label="Model breakdown">
+					<section class="panel" aria-label={t.modelBreakdown}>
 						<div class="panel-head">
-							<h2>Model breakdown</h2>
+							<h2>{t.modelBreakdown}</h2>
 							<span class="muted mono">{rowLabel(activeRow)}</span>
 						</div>
 						{#if activeRow.models.length === 0}
-							<p class="empty">No model data for this row.</p>
+							<p class="empty">{t.noModelRow}</p>
 						{:else}
 							<div class="detail-grid">
 								<div class="detail-bars">
@@ -645,10 +671,10 @@
 									<table class="table detail-tokens">
 										<thead>
 											<tr>
-												<th>Model</th>
-												<th class="num">Input</th>
-												<th class="num">Output</th>
-												<th class="num">Cache read</th>
+												<th>{t.colModel}</th>
+												<th class="num">{t.colInput}</th>
+												<th class="num">{t.colOutput}</th>
+												<th class="num">{t.colCacheRead}</th>
 											</tr>
 										</thead>
 										<tbody>
@@ -679,16 +705,16 @@
 					if (event.target === event.currentTarget) closeSession();
 				}}
 			>
-				<div class="drawer" role="dialog" aria-modal="true" aria-label="Session detail">
+				<div class="drawer" role="dialog" aria-modal="true" aria-label={t.sessionDetail}>
 					<div class="drawer-head">
 						<div>
-							<h3>Session detail</h3>
+							<h3>{t.sessionDetail}</h3>
 							<p class="muted mono">{activeSession.shortId}</p>
 						</div>
 						<button
 							class="drawer-close"
 							type="button"
-							aria-label="Close session detail"
+							aria-label={t.closeSession}
 							bind:this={closeButton}
 							onclick={closeSession}
 						>
@@ -696,14 +722,14 @@
 						</button>
 					</div>
 					<p class="muted drawer-sub">
-						{agentLabel(activeSession.agent)} · {formatDay(activeSession.day)} ·
-						{money(activeSession.cost)} · {tokens(activeSession.tokens)} tokens
+						{agentLabel(activeSession.agent)} · {formatDay(activeSession.day, locale)} ·
+						{money(activeSession.cost)} · {tokens(activeSession.tokens)} {t.tokensSuffix}
 					</p>
 					{#if activeSession.models.length === 0}
-						<p class="empty">No model data for this session.</p>
+						<p class="empty">{t.noModelSession}</p>
 					{:else}
 						<section class="drawer-section">
-							<h4>Models by cost</h4>
+							<h4>{t.modelsByCost}</h4>
 							<div class="detail-bars">
 								{#each activeSession.models as model (model.modelName)}
 									<div class="detail-bar">
@@ -722,15 +748,15 @@
 							</div>
 						</section>
 						<section class="drawer-section">
-							<h4>Tokens</h4>
+							<h4>{t.colTokens}</h4>
 							<div class="table-scroll">
 								<table class="table detail-tokens">
 									<thead>
 										<tr>
-											<th>Model</th>
-											<th class="num">Input</th>
-											<th class="num">Output</th>
-											<th class="num">Cache read</th>
+											<th>{t.colModel}</th>
+											<th class="num">{t.colInput}</th>
+											<th class="num">{t.colOutput}</th>
+											<th class="num">{t.colCacheRead}</th>
 										</tr>
 									</thead>
 									<tbody>

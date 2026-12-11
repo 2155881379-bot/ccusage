@@ -133,6 +133,11 @@ p {
 	background: #ebe5d9;
 }
 
+.locale-chips {
+	display: inline-flex;
+	align-self: flex-start;
+}
+
 .chip {
 	padding: 5px 10px;
 	border: 0;

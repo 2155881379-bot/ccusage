@@ -1,5 +1,7 @@
 <script lang="ts">
 	import type { DailyPoint } from './derive.ts';
+	import type { Locale } from './i18n.ts';
+	import { getDict } from './i18n.ts';
 	import { formatDay, money, moneyShort } from './format.ts';
 
 	type Props = {
@@ -8,10 +10,13 @@
 		color: string;
 		label: string;
 		compareLabel: string;
+		locale?: Locale;
 		height?: number;
 	};
 
-	let { primary, compare = null, color, label, compareLabel, height = 220 }: Props = $props();
+	let { primary, compare = null, color, label, compareLabel, locale = 'en', height = 220 }: Props = $props();
+
+	const t = $derived(getDict(locale));
 
 	const WIDTH = 900;
 	const PAD = { top: 16, right: 16, bottom: 28, left: 58 };
@@ -59,7 +64,12 @@
 				],
 	);
 	const ariaLabel = $derived(
-		`Daily cost for ${label} from ${formatDay(primary[0]?.day ?? '')} to ${formatDay(primary.at(-1)?.day ?? '')}${compare === null ? '' : `, compared with ${compareLabel}`}`,
+		t.chartAria(
+			label,
+			formatDay(primary[0]?.day ?? '', locale),
+			formatDay(primary.at(-1)?.day ?? '', locale),
+			compare === null ? null : compareLabel,
+		),
 	);
 
 	function pathFor(values: number[]): string {
@@ -77,7 +87,7 @@
 </script>
 
 {#if primary.length === 0}
-	<p class="empty">No data in this window.</p>
+	<p class="empty">{t.chartNoData}</p>
 {:else}
 	<svg viewBox="0 0 {WIDTH} {height}" class="chart" role="img" aria-label={ariaLabel}>
 		{#each gridLines as grid (grid.y)}
@@ -109,14 +119,14 @@
 		{#each primary as point, index (point.day)}
 			<circle cx={xAt(index)} cy={yAt(point.cost)} r="2.5" class="point">
 				<title>
-					{formatDay(point.day)} · {label}{' '}{money(point.cost)}{#if compare !== null}{' · '}{compareLabel}{' '}{money(compare[index]?.cost ?? 0)}{/if}
+					{formatDay(point.day, locale)} · {label}{' '}{money(point.cost)}{#if compare !== null}{' · '}{compareLabel}{' '}{money(compare[index]?.cost ?? 0)}{/if}
 				</title>
 			</circle>
 		{/each}
 
 		{#each tickIndexes as index (index)}
 			<text x={xAt(index)} y={height - 8} class="axis" text-anchor="middle">
-				{formatDay(dayAt(index))}
+				{formatDay(dayAt(index), locale)}
 			</text>
 		{/each}
 	</svg>

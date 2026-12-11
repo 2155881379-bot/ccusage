@@ -1,3 +1,5 @@
+import { browserLocale, type Locale } from './i18n.ts';
+
 export function money(value: number | undefined): string {
 	if (value === undefined || Number.isNaN(value)) return '—';
 	const digits = Math.abs(value) >= 100 ? 0 : 2;
@@ -14,17 +16,17 @@ export function moneyShort(value: number): string {
 	return `$${value.toFixed(2)}`;
 }
 
-export function formatDay(period: string): string {
+export function formatDay(period: string, locale: Locale = 'en'): string {
 	if (period === '') return '—';
 	const date = new Date(`${period}T00:00:00`);
 	if (Number.isNaN(date.getTime())) return period;
-	return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+	return date.toLocaleDateString(browserLocale(locale), { month: 'short', day: 'numeric' });
 }
 
-export function formatMonth(period: string): string {
+export function formatMonth(period: string, locale: Locale = 'en'): string {
 	const date = new Date(`${period}-01T00:00:00`);
 	if (Number.isNaN(date.getTime())) return period;
-	return date.toLocaleDateString(undefined, { month: 'short', year: 'numeric' });
+	return date.toLocaleDateString(browserLocale(locale), { month: 'short', year: 'numeric' });
 }
 
 export function percent(value: number, total: number): number {
