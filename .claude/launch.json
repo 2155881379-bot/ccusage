@@ -1,0 +1,17 @@
+{
+	"version": "0.0.1",
+	"configurations": [
+		{
+			"name": "usage-ui-prototype",
+			"runtimeExecutable": "node",
+			"runtimeArgs": ["apps/usage-ui-prototype/serve.mjs"],
+			"port": 4317
+		},
+		{
+			"name": "usage-ui",
+			"runtimeExecutable": "node",
+			"runtimeArgs": ["apps/usage-ui/src/server/main.ts", "--port", "4318"],
+			"port": 4318
+		}
+	]
+}

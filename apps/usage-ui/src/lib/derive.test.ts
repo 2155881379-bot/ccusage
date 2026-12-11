@@ -1,0 +1,234 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import {
+	DEFAULT_STATE,
+	agentTotals,
+	dailySeries,
+	deriveUsage,
+	parseState,
+	rowsInWindow,
+	sessionsInWindow,
+	stateToQuery,
+	windowFor,
+	type DailyRow,
+	type SessionRow,
+	type UsageState,
+} from './derive.ts';
+
+const DAILY: DailyRow[] = [
+	{
+		period: '2026-01-03',
+		totalCost: 20,
+		totalTokens: 200,
+		agents: [
+			{ agent: 'claude', totalCost: 15, totalTokens: 150 },
+			{ agent: 'gemini', totalCost: 5, totalTokens: 50 },
+		],
+	},
+	{
+		period: '2026-01-10',
+		totalCost: 5,
+		totalTokens: 50,
+		agents: [
+			{ agent: 'codex', totalCost: 5, totalTokens: 50 },
+			{ agent: 'idle', totalCost: 0, totalTokens: 0 },
+		],
+	},
+	{
+		period: '2026-01-01',
+		totalCost: 10,
+		totalTokens: 100,
+		agents: [
+			{ agent: 'claude', totalCost: 6, totalTokens: 60 },
+			{ agent: 'codex', totalCost: 4, totalTokens: 40 },
+		],
+	},
+];
+
+const SESSIONS: SessionRow[] = [
+	{ period: 's1', agent: 'claude', totalCost: 1, metadata: { lastActivity: '2026-01-05T10:00:00Z' } },
+	{ period: 's2', agent: 'codex', totalCost: 2, metadata: { lastActivity: '2026-01-10T23:30:00Z' } },
+	{ period: 's3', agent: 'claude', totalCost: 3, metadata: { lastActivity: '2026-01-01T00:00:00Z' } },
+	{ period: 's4', agent: 'codex', totalCost: 4 },
+];
+
+function windowOf(range: UsageState['range']) {
+	const window = windowFor(DAILY, range);
+	assert.ok(window !== null);
+	return window;
+}
+
+void test('range windows are calendar days ending on the newest day in the data', () => {
+	const week = windowOf('7');
+	assert.equal(week.start, '2026-01-04');
+	assert.equal(week.end, '2026-01-10');
+	assert.equal(week.days.length, 7);
+	assert.equal(week.days[0], '2026-01-04');
+	assert.equal(week.days[6], '2026-01-10');
+
+	const month = windowOf('30');
+	assert.equal(month.start, '2025-12-12');
+	assert.equal(month.end, '2026-01-10');
+	assert.equal(month.days.length, 30);
+
+	const quarter = windowOf('90');
+	assert.equal(quarter.start, '2025-10-13');
+	assert.equal(quarter.days.length, 90);
+
+	const all = windowOf('all');
+	assert.equal(all.start, '2026-01-01');
+	assert.equal(all.end, '2026-01-10');
+	assert.equal(all.days.length, 10);
+});
+
+void test('window bounds ignore days that are not ISO dates', () => {
+	assert.equal(windowFor([{ period: 'not-a-day' }], '7'), null);
+	assert.equal(windowFor([], 'all'), null);
+});
+
+void test('zero-fills days with no Usage and anchors them inside the window', () => {
+	const window = windowOf('30');
+	const series = dailySeries(rowsInWindow(DAILY, window), window, 'all');
+	assert.equal(series.length, 30);
+	assert.deepEqual(series[0], { day: '2025-12-12', cost: 0 });
+	assert.deepEqual(series.at(-1), { day: '2026-01-10', cost: 5 });
+	assert.deepEqual(
+		series.filter((point) => point.cost !== 0),
+		[
+			{ day: '2026-01-01', cost: 10 },
+			{ day: '2026-01-03', cost: 20 },
+			{ day: '2026-01-10', cost: 5 },
+		],
+	);
+
+	const claude = dailySeries(rowsInWindow(DAILY, window), window, 'claude');
+	assert.deepEqual(claude.filter((point) => point.cost !== 0), [
+		{ day: '2026-01-01', cost: 6 },
+		{ day: '2026-01-03', cost: 15 },
+	]);
+});
+
+void test('ranks Agent totals by Cost with Tokens as the tie-breaker', () => {
+	const totals = agentTotals(DAILY);
+	assert.deepEqual(
+		totals.map((entry) => [entry.agent, entry.cost, entry.tokens]),
+		[
+			['claude', 21, 210],
+			['codex', 9, 90],
+			['gemini', 5, 50],
+		],
+	);
+	assert.equal(totals[0]?.share, 1);
+	assert.equal(totals[1]?.share, 9 / 21);
+	assert.equal(totals[2]?.share, 5 / 21);
+	assert.equal(
+		totals.some((entry) => entry.agent === 'idle'),
+		false,
+	);
+
+	const tied = agentTotals([
+		{
+			period: '2026-01-01',
+			agents: [
+				{ agent: 'a', totalCost: 1, totalTokens: 5 },
+				{ agent: 'b', totalCost: 1, totalTokens: 9 },
+			],
+		},
+	]);
+	assert.deepEqual(
+		tied.map((entry) => entry.agent),
+		['b', 'a'],
+	);
+});
+
+void test('sums the selected Agent and pairs it with all-Agents context', () => {
+	const view = deriveUsage({ daily: DAILY, session: SESSIONS }, {
+		range: '30',
+		agent: 'claude',
+		view: 'daily',
+	});
+	assert.ok(view !== null);
+	assert.equal(view.hasUsage, true);
+	assert.equal(view.kpis.cost, 21);
+	assert.equal(view.kpis.tokens, 210);
+	assert.equal(view.kpis.sessions, 2);
+	assert.equal(view.kpis.allCost, 35);
+	assert.equal(view.kpis.allTokens, 350);
+	assert.equal(view.kpis.allSessions, 3);
+	assert.equal(view.kpis.days, 3);
+	assert.equal(view.kpis.calendarDays, 30);
+	assert.equal(view.kpis.averageCost, 7);
+	assert.ok(Math.abs(view.kpis.allAverageCost - 35 / 3) < 1e-9);
+
+	const all = deriveUsage({ daily: DAILY, session: SESSIONS }, DEFAULT_STATE);
+	assert.ok(all !== null);
+	assert.equal(all.kpis.cost, 35);
+	assert.equal(all.kpis.allCost, 35);
+	assert.equal(all.kpis.sessions, 3);
+	assert.equal(all.kpis.allSessions, 3);
+	assert.equal(all.kpis.days, 3);
+});
+
+void test('counts sessions inside the window and unknown last activity only for all', () => {
+	const window = windowOf('7');
+	const all = sessionsInWindow(SESSIONS, window, '7');
+	assert.deepEqual(
+		all.map((session) => session.period),
+		['s1', 's2'],
+	);
+	assert.deepEqual(
+		sessionsInWindow(SESSIONS, window, '7', 'claude').map((session) => session.period),
+		['s1'],
+	);
+
+	const allTime = sessionsInWindow(SESSIONS, windowOf('all'), 'all');
+	assert.deepEqual(
+		allTime.map((session) => session.period),
+		['s1', 's2', 's3', 's4'],
+	);
+});
+
+void test('keeps an Agent with no Usage in the window selected with zeroed KPIs', () => {
+	const view = deriveUsage({ daily: DAILY, session: SESSIONS }, {
+		range: '7',
+		agent: 'gemini',
+		view: 'daily',
+	});
+	assert.ok(view !== null);
+	assert.equal(view.hasUsage, false);
+	assert.equal(view.kpis.cost, 0);
+	assert.equal(view.kpis.tokens, 0);
+	assert.equal(view.kpis.sessions, 0);
+	assert.equal(view.kpis.allCost, 5);
+	assert.equal(view.kpis.allSessions, 2);
+
+	const inWindow = deriveUsage({ daily: DAILY, session: SESSIONS }, {
+		range: '30',
+		agent: 'gemini',
+		view: 'daily',
+	});
+	assert.ok(inWindow !== null);
+	assert.equal(inWindow.hasUsage, true);
+});
+
+void test('round-trips range, agent, and view through the URL', () => {
+	assert.deepEqual(parseState('?range=7&agent=claude&view=weekly'), {
+		range: '7',
+		agent: 'claude',
+		view: 'weekly',
+	});
+	assert.deepEqual(parseState('?range=999&agent=%20&view=nope'), DEFAULT_STATE);
+	assert.deepEqual(parseState(''), DEFAULT_STATE);
+	assert.deepEqual(parseState('?range=999&agent=claude'), {
+		...DEFAULT_STATE,
+		agent: 'claude',
+	});
+
+	assert.equal(stateToQuery(DEFAULT_STATE), '');
+	assert.equal(
+		stateToQuery({ range: '90', agent: 'codex', view: 'sessions' }),
+		'?range=90&agent=codex&view=sessions',
+	);
+	const state: UsageState = { range: 'all', agent: 'pi', view: 'monthly' };
+	assert.deepEqual(parseState(stateToQuery(state)), state);
+});

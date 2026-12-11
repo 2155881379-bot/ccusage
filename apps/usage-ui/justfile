@@ -1,0 +1,20 @@
+[private]
+default:
+    @just --list
+
+# Start the API and the Vite dev server
+dev:
+    pnpm dev
+
+# Build the front end and serve it on 127.0.0.1:4317
+start:
+    pnpm build
+    pnpm start
+
+# Run the server tests
+test:
+    pnpm test
+
+# Type-check through the root oxlint type-aware checker
+typecheck:
+    just --justfile ../justfile typecheck

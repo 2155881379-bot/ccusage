@@ -1,0 +1,29 @@
+export function money(value: number | undefined): string {
+	if (value === undefined || Number.isNaN(value)) return '—';
+	const digits = Math.abs(value) >= 100 ? 0 : 2;
+	return `$${value.toLocaleString('en-US', {
+		minimumFractionDigits: digits,
+		maximumFractionDigits: digits,
+	})}`;
+}
+
+export function formatDay(period: string): string {
+	if (period === '') return '—';
+	const date = new Date(`${period}T00:00:00`);
+	if (Number.isNaN(date.getTime())) return period;
+	return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
+export function percent(value: number, total: number): number {
+	if (total <= 0) return 0;
+	return Math.round((value / total) * 100);
+}
+
+export function tokens(value: number | undefined): string {
+	const number = value ?? 0;
+	const absolute = Math.abs(number);
+	if (absolute >= 1e9) return `${(number / 1e9).toFixed(2)}B`;
+	if (absolute >= 1e6) return `${(number / 1e6).toFixed(1)}M`;
+	if (absolute >= 1e3) return `${(number / 1e3).toFixed(1)}k`;
+	return String(Math.round(number));
+}
