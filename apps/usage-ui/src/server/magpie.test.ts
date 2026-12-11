@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { after, before, test } from 'node:test';
+import { after, test } from 'node:test';
 import { createMagpieClient, resolveGatewayAddr } from './magpie.ts';
 
 void test('resolves the gateway addr from the config file', async () => {
@@ -137,9 +137,8 @@ void test('a gateway error, timeout, or bad JSON yields empty rows, not a throw'
 	assert.deepEqual(await createMagpieClient(null).fetchRequests('sess-1'), []);
 
 	// A hanging server exercises the timeout path.
-	const hanging = await listen((_request, response) => {
+	const hanging = await listen((_request, _response) => {
 		// Never respond; the client aborts after its 3s timeout.
-		void response;
 	});
 	const started = Date.now();
 	assert.deepEqual(await createMagpieClient(hanging).fetchRequests('sess-1'), []);

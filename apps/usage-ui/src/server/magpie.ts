@@ -28,7 +28,6 @@ export type MagpieClient = {
 };
 
 const REQUEST_TIMEOUT_MS = 3_000;
-const DEFAULT_GATEWAY_ADDR = '127.0.0.1:3425';
 
 /**
  * Resolves the magpie gateway address: the MAGPIE_GATEWAY env var wins,
