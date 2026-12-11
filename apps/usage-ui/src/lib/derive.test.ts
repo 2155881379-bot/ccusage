@@ -3,8 +3,10 @@ import { test } from 'node:test';
 import {
 	DEFAULT_STATE,
 	agentTotals,
+	chartSeries,
 	dailySeries,
 	deriveUsage,
+	modelTotals,
 	parseState,
 	rowsInWindow,
 	sessionsInWindow,
@@ -209,6 +211,87 @@ void test('keeps an Agent with no Usage in the window selected with zeroed KPIs'
 	});
 	assert.ok(inWindow !== null);
 	assert.equal(inWindow.hasUsage, true);
+});
+
+void test('builds zero-filled chart series with a dual-series maximum', () => {
+	const week = windowOf('7');
+	const all = chartSeries(rowsInWindow(DAILY, week), week, 'all');
+	assert.equal(all.primary.length, 7);
+	assert.equal(all.compare, null);
+	assert.deepEqual(all.primary.at(-1), { day: '2026-01-10', cost: 5 });
+	assert.equal(all.max, 5);
+
+	const claude = chartSeries(rowsInWindow(DAILY, week), week, 'claude');
+	assert.ok(claude.compare !== null);
+	assert.deepEqual(claude.primary.at(-1), { day: '2026-01-10', cost: 0 });
+	assert.deepEqual(claude.compare.at(-1), { day: '2026-01-10', cost: 5 });
+	assert.equal(claude.max, 5);
+
+	const agentOnly = chartSeries(
+		[{ period: '2026-01-10', agents: [{ agent: 'claude', totalCost: 9, totalTokens: 90 }] }],
+		week,
+		'claude',
+	);
+	assert.equal(agentOnly.max, 9);
+	assert.equal(agentOnly.compare?.at(-1)?.cost, 0);
+});
+
+void test('aggregates Models for the current selection and propagates unpriced', () => {
+	const models: DailyRow[] = [
+		{
+			period: '2026-01-01',
+			agents: [
+				{
+					agent: 'claude',
+					modelBreakdowns: [
+						{ modelName: 'opus', cost: 3, inputTokens: 10, outputTokens: 5 },
+						{
+							modelName: 'sonnet',
+							cost: 1,
+							inputTokens: 100,
+							outputTokens: 50,
+							cacheReadTokens: 25,
+						},
+					],
+				},
+			],
+		},
+		{
+			period: '2026-01-02',
+			agents: [
+				{
+					agent: 'claude',
+					modelBreakdowns: [
+						{ modelName: 'opus', cost: 2, inputTokens: 1, outputTokens: 1 },
+						{ modelName: 'unpriced', inputTokens: 7, missingPricing: true },
+					],
+				},
+			],
+		},
+		{
+			period: '2026-01-03',
+			agents: [
+				{
+					agent: 'claude',
+					modelBreakdowns: [{ modelName: 'unpriced', inputTokens: 1 }],
+				},
+			],
+		},
+	];
+	assert.deepEqual(
+		modelTotals(models, 'claude').map((model) => [
+			model.modelName,
+			model.cost,
+			model.tokens,
+			model.missingPricing,
+		]),
+		[
+			['opus', 5, 17, false],
+			['sonnet', 1, 175, false],
+			['unpriced', 0, 8, true],
+		],
+	);
+	assert.deepEqual(modelTotals(models, 'gemini'), []);
 });
 
 void test('round-trips range, agent, and view through the URL', () => {

@@ -7,6 +7,13 @@ export function money(value: number | undefined): string {
 	})}`;
 }
 
+export function moneyShort(value: number): string {
+	const absolute = Math.abs(value);
+	if (absolute >= 1000) return `$${(value / 1000).toFixed(absolute >= 10_000 ? 0 : 1)}k`;
+	if (absolute >= 100) return `$${value.toFixed(0)}`;
+	return `$${value.toFixed(2)}`;
+}
+
 export function formatDay(period: string): string {
 	if (period === '') return '—';
 	const date = new Date(`${period}T00:00:00`);

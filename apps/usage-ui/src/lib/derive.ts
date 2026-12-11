@@ -142,6 +142,61 @@ export function rowsInWindow(daily: DailyRow[], window: UsageWindow): DailyRow[]
 		.sort((left, right) => left.period.localeCompare(right.period));
 }
 
+export type DailyPoint = { day: string; cost: number };
+
+export type ChartSeries = {
+	primary: DailyPoint[];
+	compare: DailyPoint[] | null;
+	/** The larger maximum of the two series, so one Y scale fits both. */
+	max: number;
+};
+
+export function chartSeries(rows: DailyRow[], window: UsageWindow, agent: string): ChartSeries {
+	const primary = dailySeries(rows, window, agent);
+	if (agent === 'all') return { primary, compare: null, max: maxCost(primary) };
+	const compare = dailySeries(rows, window, 'all');
+	return { primary, compare, max: Math.max(maxCost(primary), maxCost(compare)) };
+}
+
+export type ModelTotal = {
+	modelName: string;
+	cost: number;
+	tokens: number;
+	missingPricing: boolean;
+};
+
+export function modelTotals(rows: DailyRow[], agent: string): ModelTotal[] {
+	const totals = new Map<string, ModelTotal>();
+	for (const row of rows) {
+		const breakdowns =
+			agent === 'all'
+				? (row.modelBreakdowns ?? [])
+				: (row.agents?.find((entry) => entry.agent === agent)?.modelBreakdowns ?? []);
+		for (const model of breakdowns) {
+			const current = totals.get(model.modelName) ?? {
+				modelName: model.modelName,
+				cost: 0,
+				tokens: 0,
+				missingPricing: false,
+			};
+			current.cost += model.cost ?? 0;
+			current.tokens +=
+				(model.inputTokens ?? 0) +
+				(model.outputTokens ?? 0) +
+				(model.cacheCreationTokens ?? 0) +
+				(model.cacheReadTokens ?? 0);
+			current.missingPricing ||= model.missingPricing === true;
+			totals.set(model.modelName, current);
+		}
+	}
+	return [...totals.values()].sort(
+		(left, right) =>
+			right.cost - left.cost ||
+			right.tokens - left.tokens ||
+			left.modelName.localeCompare(right.modelName),
+	);
+}
+
 export function agentTotals(rows: DailyRow[]): AgentTotal[] {
 	const totals = new Map<string, { agent: string; cost: number; tokens: number }>();
 	for (const row of rows) {
@@ -186,7 +241,7 @@ export function dailySeries(
 	rows: DailyRow[],
 	window: UsageWindow,
 	agent: string,
-): { day: string; cost: number }[] {
+): DailyPoint[] {
 	const byDay = new Map<string, DailyRow>();
 	for (const row of rows) {
 		const day = dayOf(row.period);
@@ -236,6 +291,14 @@ export function deriveUsage(
 		filtered.tokens !== 0 ||
 		agents.some((entry) => entry.agent === state.agent);
 	return { window, rows, agents, kpis, hasUsage };
+}
+
+function maxCost(points: DailyPoint[]): number {
+	let max = 0;
+	for (const point of points) {
+		if (point.cost > max) max = point.cost;
+	}
+	return max;
 }
 
 function sumsFor(rows: DailyRow[], agent: string): { cost: number; tokens: number } {

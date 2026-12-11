@@ -1,10 +1,13 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import CostChart from './lib/CostChart.svelte';
 	import { agentColor, agentLabel } from './lib/agents.ts';
 	import {
 		DEFAULT_STATE,
 		RANGE_OPTIONS,
+		chartSeries,
 		deriveUsage,
+		modelTotals,
 		parseState,
 		stateToQuery,
 		type RangeKey,
@@ -39,6 +42,13 @@
 
 	const view = $derived(payload === null ? null : deriveUsage(payload, state));
 	const agentName = $derived(state.agent === 'all' ? 'All agents' : agentLabel(state.agent));
+	const series = $derived(
+		view === null ? null : chartSeries(view.rows, view.window, state.agent),
+	);
+	const topModels = $derived(
+		view === null ? [] : modelTotals(view.rows, state.agent).slice(0, 6),
+	);
+	const chartColor = $derived(state.agent === 'all' ? '#c2410c' : agentColor(state.agent));
 
 	async function load(refresh = false): Promise<void> {
 		if (refresh) refreshing = true;
@@ -287,6 +297,94 @@
 						</em>
 					</div>
 				</section>
+
+				<section class="panel" aria-label="Cost per day">
+					<div class="panel-head">
+						<h2>Cost per day</h2>
+						<div class="chart-legend">
+							{#if state.agent !== 'all'}
+								<span class="legend"><span class="swatch swatch-compare"></span>All agents</span>
+							{/if}
+							<span class="legend"><span class="swatch" style="background: {chartColor}"></span>{agentName}</span>
+						</div>
+					</div>
+					{#if series === null || view.rows.length === 0}
+						<p class="empty-chart">No usage in this window.</p>
+					{:else}
+						<CostChart
+							primary={series.primary}
+							compare={series.compare}
+							color={chartColor}
+							label={agentName}
+							compareLabel="All agents"
+						/>
+					{/if}
+				</section>
+
+				<div class="overview-grid">
+					<section class="panel" aria-label="Cost by agent">
+						<div class="panel-head">
+							<h2>Cost by agent</h2>
+							{#if state.agent !== 'all'}
+								<button class="link-btn" type="button" onclick={() => setAgent('all')}>
+									Show all agents
+								</button>
+							{/if}
+						</div>
+						<div class="agent-bars">
+							{#each view.agents as entry (entry.agent)}
+								<button
+									class="agent-bar"
+									class:is-on={state.agent === entry.agent}
+									type="button"
+									aria-pressed={state.agent === entry.agent}
+									onclick={() => setAgent(entry.agent)}
+								>
+									<span class="agent-bar-label">
+										<span class="dot" style="background: {agentColor(entry.agent)}"></span>
+										{agentLabel(entry.agent)}
+									</span>
+									<span class="agent-bar-track">
+										<span
+											class="agent-bar-fill"
+											style="width: {Math.max(1, entry.share * 100)}%; background: {agentColor(entry.agent)}"
+										></span>
+									</span>
+									<span class="agent-bar-value">{money(entry.cost)}</span>
+								</button>
+							{:else}
+								<p class="empty">No agents in this window.</p>
+							{/each}
+						</div>
+					</section>
+
+					<section class="panel" aria-label="Top models">
+						<div class="panel-head">
+							<h2>Top models</h2>
+							<span class="muted">{agentName}</span>
+						</div>
+						{#if topModels.length === 0}
+							<p class="empty">No model data for this selection.</p>
+						{:else}
+							<table class="table">
+								<thead>
+									<tr><th>Model</th><th class="num">Cost</th><th class="num">Tokens</th></tr>
+								</thead>
+								<tbody>
+									{#each topModels as model (model.modelName)}
+										<tr>
+											<td>
+												{model.modelName}{#if model.missingPricing}<span class="badge">unpriced</span>{/if}
+											</td>
+											<td class="num">{money(model.cost)}</td>
+											<td class="num">{tokens(model.tokens)}</td>
+										</tr>
+									{/each}
+								</tbody>
+							</table>
+						{/if}
+					</section>
+				</div>
 			{/if}
 		</main>
 	</div>
