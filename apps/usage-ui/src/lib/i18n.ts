@@ -104,6 +104,7 @@ export type Dict = {
 	turnsSourceTranscript: string;
 	turnsUnavailableNote: string;
 	turnsNoMagpieNote: string;
+	turnsNoRequests: string;
 	colRequests: string;
 	colTime: string;
 	colThinking: string;
@@ -195,6 +196,7 @@ const en: Dict = {
 	turnsSourceTranscript: 'No magpie data — transcript stats',
 	turnsUnavailableNote: 'Could not reach magpie — transcript stats',
 	turnsNoMagpieNote: 'No magpie data for this session — transcript stats',
+	turnsNoRequests: 'No magpie calls recorded in this turn.',
 	colRequests: 'Calls',
 	colTime: 'Time',
 	colThinking: 'Thinking',
@@ -291,6 +293,7 @@ const zh: Dict = {
 	turnsSourceTranscript: '无 magpie 数据——transcript 统计',
 	turnsUnavailableNote: '无法连接 magpie——显示 transcript 统计',
 	turnsNoMagpieNote: '该会话无 magpie 数据——显示 transcript 统计',
+	turnsNoRequests: '该轮次没有记录 magpie 调用。',
 	colRequests: '调用',
 	colTime: '时间',
 	colThinking: '思维',

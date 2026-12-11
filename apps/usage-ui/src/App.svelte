@@ -856,14 +856,9 @@
 									<table class="table turns-table">
 										<thead>
 											<tr>
-												<th>{t.colTime}</th>
 												<th>{t.turnsTitle}</th>
 												<th class="num">{t.colCost}</th>
-												<th class="num">{t.colInput}</th>
-												<th class="num">{t.colOutput}</th>
-												<th class="num">{t.colCacheRead}</th>
-												<th class="num">{t.colThinking}</th>
-												<th>{t.colModel}</th>
+												<th class="num">{t.colTokens}</th>
 												<th class="num">{t.colRequests}</th>
 											</tr>
 										</thead>
@@ -880,52 +875,65 @@
 														}
 													}}
 												>
-													<td class="mono">{turn.openedAt === null ? '—' : formatDay(turn.openedAt.slice(0, 10), locale)}</td>
-													<td>
-														<span class="session-title" title={turn.promptPreview ?? ''}>
+													<td class="turn-cell">
+														<span class="turn-cell-head" title={turn.promptPreview ?? ''}>
 															{turn.openedAt === null ? t.turnsUnattributed : (turn.promptPreview ?? t.turnsTitle)}
+														</span>
+														<span class="turn-cell-meta">
+															{turn.openedAt === null ? '' : formatDay(turn.openedAt.slice(0, 10), locale)}
+															{#if turn.models.length > 0}
+																· {turn.models[0]}{#if turn.models.length > 1} +{turn.models.length - 1}{/if}
+															{/if}
 														</span>
 													</td>
 													<td class="num">{turn.cost === null ? '—' : money(turn.cost)}</td>
-													<td class="num">{tokens(turn.inputTokens)}</td>
-													<td class="num">{tokens(turn.outputTokens)}</td>
-													<td class="num">{tokens(turn.cacheReadTokens)}</td>
-													<td class="num">{tokens(turn.reasoningTokens)}</td>
-													<td>{turn.models[0] ?? '—'}</td>
-													<td class="num">{t.requestCount(turn.requestCount)}</td>
+													<td class="num">{tokens(turn.inputTokens + turn.outputTokens + turn.cacheReadTokens + turn.cacheWriteTokens)}</td>
+													<td class="num">{turn.requestCount}</td>
 												</tr>
 												{#if expandedTurn === index}
 													<tr class="turn-requests-row">
-														<td colspan="9">
-															<table class="table turn-requests">
-																<thead>
-																	<tr>
-																		<th>{t.colTime}</th>
-																		<th>{t.colModel}</th>
-																		<th>{t.colProvider}</th>
-																		<th class="num">{t.colCost}</th>
-																		<th class="num">{t.colLatency}</th>
-																		<th class="num">{t.colTtft}</th>
-																		<th class="num">{t.colStatus}</th>
-																	</tr>
-																</thead>
-																<tbody>
-																	{#each turn.requests as request (request.at + request.model)}
-																		<tr>
-																			<td class="mono">{new Date(request.at).toLocaleTimeString(locale === 'zh' ? 'zh-CN' : 'en-US')}</td>
-																			<td>
-																				{request.served ?? request.model ?? '—'}
-																				{#if request.kind !== null}<span class="badge">{t.badgeAutoCall}</span>{/if}
-																			</td>
-																			<td>{request.provider ?? '—'}</td>
-																			<td class="num">{request.cost === null ? '—' : money(request.cost)}</td>
-																			<td class="num">{request.durationMs === null ? '—' : `${(request.durationMs / 1000).toFixed(1)}s`}</td>
-																			<td class="num">{request.timeToFirstTokenMs === null ? '—' : `${(request.timeToFirstTokenMs / 1000).toFixed(1)}s`}</td>
-																			<td class="num">{request.status ?? '—'}</td>
-																		</tr>
-																	{/each}
-																</tbody>
-															</table>
+														<td colspan="4">
+															<div class="turn-detail">
+																<div class="turn-detail-tokens">
+																	<span><em>{t.colInput}</em>{tokens(turn.inputTokens)}</span>
+																	<span><em>{t.colOutput}</em>{tokens(turn.outputTokens)}</span>
+																	<span><em>{t.colCacheRead}</em>{tokens(turn.cacheReadTokens)}</span>
+																	<span><em>{t.colThinking}</em>{tokens(turn.reasoningTokens)}</span>
+																</div>
+																{#if turn.requests.length === 0}
+																	<p class="empty">{t.turnsNoRequests}</p>
+																{:else}
+																	<table class="table turn-requests">
+																		<thead>
+																			<tr>
+																				<th>{t.colTime}</th>
+																				<th>{t.colModel}</th>
+																				<th>{t.colProvider}</th>
+																				<th class="num">{t.colCost}</th>
+																				<th class="num">{t.colLatency}</th>
+																				<th class="num">{t.colTtft}</th>
+																				<th class="num">{t.colStatus}</th>
+																			</tr>
+																		</thead>
+																		<tbody>
+																			{#each turn.requests as request (request.at + request.model)}
+																				<tr>
+																					<td class="mono">{new Date(request.at).toLocaleTimeString(locale === 'zh' ? 'zh-CN' : 'en-US')}</td>
+																					<td class="turn-req-model" title={request.served ?? request.model ?? ''}>
+																						{request.served ?? request.model ?? '—'}
+																						{#if request.kind !== null}<span class="badge">{t.badgeAutoCall}</span>{/if}
+																					</td>
+																					<td class="turn-req-model" title={request.provider ?? ''}>{request.provider ?? '—'}</td>
+																					<td class="num">{request.cost === null ? '—' : money(request.cost)}</td>
+																					<td class="num">{request.durationMs === null ? '—' : `${(request.durationMs / 1000).toFixed(1)}s`}</td>
+																					<td class="num">{request.timeToFirstTokenMs === null ? '—' : `${(request.timeToFirstTokenMs / 1000).toFixed(1)}s`}</td>
+																					<td class="num">{request.status ?? '—'}</td>
+																				</tr>
+																			{/each}
+																		</tbody>
+																	</table>
+																{/if}
+															</div>
 														</td>
 													</tr>
 												{/if}
