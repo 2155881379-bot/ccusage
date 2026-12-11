@@ -589,20 +589,29 @@ code {
 	overflow-x: auto;
 }
 
-.period-table {
+.period-table,
+.sessions-table {
 	min-width: 560px;
 }
 
-.period-table tbody tr {
+.period-table tbody tr,
+.sessions-table tbody tr {
 	cursor: pointer;
 }
 
-.period-table tbody tr:hover td {
+.period-table tbody tr:hover td,
+.sessions-table tbody tr:hover td {
 	background: #f7f2e8;
 }
 
-.period-table tbody tr.is-on td {
+.period-table tbody tr.is-on td,
+.sessions-table tbody tr.is-on td {
 	background: var(--accent-soft);
+}
+
+.sessions-table tbody tr:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: -2px;
 }
 
 .detail-grid {
@@ -630,6 +639,73 @@ code {
 	font-weight: 600;
 	text-overflow: ellipsis;
 	white-space: nowrap;
+}
+
+/* Session drawer */
+
+.drawer-backdrop {
+	position: fixed;
+	inset: 0;
+	z-index: 40;
+	display: flex;
+	justify-content: flex-end;
+	background: rgba(32, 28, 23, 0.28);
+}
+
+.drawer {
+	width: min(440px, 100%);
+	height: 100%;
+	overflow: auto;
+	padding: 22px 22px 48px;
+	border-left: 1px solid var(--line);
+	background: var(--panel);
+	box-shadow: -16px 0 40px rgba(32, 28, 23, 0.14);
+}
+
+.drawer-head {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 12px;
+}
+
+.drawer-head h3 {
+	font-size: 18px;
+	letter-spacing: -0.01em;
+}
+
+.drawer-close {
+	width: 30px;
+	height: 30px;
+	border: 1px solid var(--line);
+	border-radius: 50%;
+	background: transparent;
+	cursor: pointer;
+	font-size: 18px;
+	line-height: 1;
+}
+
+.drawer-close:hover {
+	border-color: var(--ink);
+}
+
+.drawer-sub {
+	margin-top: 6px;
+	padding-bottom: 14px;
+	border-bottom: 1px solid var(--line);
+}
+
+.drawer-section {
+	margin-top: 20px;
+}
+
+.drawer-section h4 {
+	margin: 0 0 10px;
+	color: var(--muted);
+	font-size: 10px;
+	font-weight: 600;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
 }
 
 @media (max-width: 900px) {

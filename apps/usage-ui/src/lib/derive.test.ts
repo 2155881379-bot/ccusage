@@ -10,7 +10,9 @@ import {
 	parseState,
 	periodRows,
 	rowsInWindow,
+	sessionRows,
 	sessionsInWindow,
+	shortSessionId,
 	stateToQuery,
 	windowFor,
 	type DailyRow,
@@ -49,10 +51,20 @@ const DAILY: DailyRow[] = [
 ];
 
 const SESSIONS: SessionRow[] = [
-	{ period: 's1', agent: 'claude', totalCost: 1, metadata: { lastActivity: '2026-01-05T10:00:00Z' } },
+	{
+		period: 's1',
+		agent: 'claude',
+		totalCost: 1,
+		metadata: { lastActivity: '2026-01-05T10:00:00Z' },
+		modelBreakdowns: [
+			{ modelName: 'b', cost: 1 },
+			{ modelName: 'a', cost: 2 },
+		],
+	},
 	{ period: 's2', agent: 'codex', totalCost: 2, metadata: { lastActivity: '2026-01-10T23:30:00Z' } },
 	{ period: 's3', agent: 'claude', totalCost: 3, metadata: { lastActivity: '2026-01-01T00:00:00Z' } },
 	{ period: 's4', agent: 'codex', totalCost: 4 },
+	{ period: 's5', agent: 'codex', totalCost: 5, metadata: { lastActivity: '2026-01-11T00:00:00Z' } },
 ];
 
 function windowOf(range: UsageState['range']) {
@@ -488,6 +500,77 @@ void test('extracts one Agent per table row and orders its breakdown by Cost', (
 		cacheReadTokens: 0,
 		missingPricing: false,
 	});
+});
+
+void test('lists Sessions by last activity, filtered by window and Agent', () => {
+	const month = sessionRows(SESSIONS, windowOf('30'), '30', 'all');
+	assert.equal(month.total, 3);
+	assert.deepEqual(
+		month.rows.map((row) => row.id),
+		['s2', 's1', 's3'],
+	);
+
+	const claude = sessionRows(SESSIONS, windowOf('30'), '30', 'claude');
+	assert.equal(claude.total, 2);
+	assert.deepEqual(
+		claude.rows.map((row) => row.id),
+		['s1', 's3'],
+	);
+	assert.deepEqual(
+		claude.rows.find((row) => row.id === 's1')?.models.map((model) => model.modelName),
+		['a', 'b'],
+	);
+
+	const allTime = sessionRows(SESSIONS, windowOf('all'), 'all', 'all');
+	assert.deepEqual(
+		allTime.rows.map((row) => row.id),
+		['s2', 's1', 's3', 's4'],
+	);
+	assert.equal(allTime.rows.at(-1)?.day, '');
+
+	const upperBound = SESSIONS[4];
+	assert.ok(upperBound !== undefined);
+	assert.equal(sessionRows([upperBound], windowOf('7'), '7', 'all').total, 0);
+});
+
+void test('caps Sessions at 50 and reports the filtered total', () => {
+	const many: SessionRow[] = Array.from({ length: 55 }, (_, index) => ({
+		period: `session-${String(index).padStart(3, '0')}`,
+		agent: 'claude',
+		totalCost: index,
+		metadata: {
+			lastActivity: new Date(Date.UTC(2026, 0, 5, 1, 0, 55 - index)).toISOString(),
+		},
+	}));
+	const list = sessionRows(many, windowOf('30'), '30', 'all');
+	assert.equal(list.total, 55);
+	assert.equal(list.rows.length, 50);
+	assert.equal(list.rows[0]?.id, 'session-000');
+	assert.equal(list.rows[49]?.id, 'session-049');
+
+	const small = sessionRows(SESSIONS.slice(0, 2), windowOf('30'), '30', 'all');
+	assert.equal(small.total, 2);
+	assert.equal(small.rows.length, 2);
+});
+
+void test('shortens long Session ids from both ends', () => {
+	assert.equal(shortSessionId('short-id'), 'short-id');
+	assert.equal(shortSessionId('1234567890abcdefXYZ'), '12345678…fXYZ');
+	assert.equal(
+		sessionRows(
+			[
+				{
+					period: '1234567890abcdefXYZ',
+					agent: 'claude',
+					metadata: { lastActivity: '2026-01-05T10:00:00Z' },
+				},
+			],
+			windowOf('30'),
+			'30',
+			'all',
+		).rows[0]?.shortId,
+		'12345678…fXYZ',
+	);
 });
 
 void test('round-trips range, agent, and view through the URL', () => {

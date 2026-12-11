@@ -297,6 +297,57 @@ export function sessionsInWindow(
 	});
 }
 
+export const SESSION_LIMIT = 50;
+
+export type SessionTableRow = {
+	id: string;
+	shortId: string;
+	agent: string;
+	lastActivity: string;
+	day: string;
+	cost: number;
+	tokens: number;
+	models: ModelTotal[];
+};
+
+export type SessionList = {
+	rows: SessionTableRow[];
+	total: number;
+};
+
+export function sessionRows(
+	sessions: SessionRow[],
+	window: UsageWindow | null,
+	range: RangeKey,
+	agent: string,
+	limit = SESSION_LIMIT,
+): SessionList {
+	const filtered = sessionsInWindow(sessions, window, range, agent)
+		.map((session) => ({ session, lastActivity: session.metadata?.lastActivity ?? '' }))
+		.sort(
+			(left, right) =>
+				right.lastActivity.localeCompare(left.lastActivity) ||
+				left.session.period.localeCompare(right.session.period),
+		);
+	return {
+		total: filtered.length,
+		rows: filtered.slice(0, limit).map(({ session }) => ({
+			id: session.period,
+			shortId: shortSessionId(session.period),
+			agent: session.agent,
+			lastActivity: session.metadata?.lastActivity ?? '',
+			day: dayOf(session.metadata?.lastActivity),
+			cost: session.totalCost ?? 0,
+			tokens: session.totalTokens ?? 0,
+			models: modelTotals([session], 'all'),
+		})),
+	};
+}
+
+export function shortSessionId(id: string): string {
+	return id.length > 16 ? `${id.slice(0, 8)}…${id.slice(-4)}` : id;
+}
+
 export function dailySeries(
 	rows: DailyRow[],
 	window: UsageWindow,

@@ -10,6 +10,7 @@
 		modelTotals,
 		parseState,
 		periodRows,
+		sessionRows,
 		stateToQuery,
 		type RangeKey,
 		type UsagePayload,
@@ -22,6 +23,7 @@
 		['daily', 'Daily'],
 		['weekly', 'Weekly'],
 		['monthly', 'Monthly'],
+		['sessions', 'Sessions'],
 	];
 
 	type LoadError = {
@@ -48,20 +50,37 @@
 	let loading = $state(true);
 	let refreshing = $state(false);
 	let selected = $state<string | null>(null);
+	let sessionTrigger: HTMLElement | null = null;
+	let closeButton = $state<HTMLButtonElement | null>(null);
 
 	const view = $derived(payload === null ? null : deriveUsage(payload, state));
 	const agentName = $derived(state.agent === 'all' ? 'All agents' : agentLabel(state.agent));
-	const tableView = $derived(state.view === 'sessions' ? 'daily' : state.view);
-	const viewLabel = $derived(VIEW_TABS.find(([key]) => key === tableView)?.[1] ?? 'Daily');
+	const viewLabel = $derived(VIEW_TABS.find(([key]) => key === state.view)?.[1] ?? 'Daily');
+	const periodView = $derived(state.view === 'sessions' ? null : state.view);
 	const tableRows = $derived(
-		payload === null || view === null
+		payload === null || view === null || periodView === null
 			? []
-			: periodRows(payload, tableView, view.window, state.agent),
+			: periodRows(payload, periodView, view.window, state.agent),
 	);
 	const activeRow = $derived(
 		tableRows.find((row) => row.key === selected) ?? tableRows[0] ?? null,
 	);
 	const detailMax = $derived(activeRow?.models[0]?.cost ?? 1);
+	const sessionList = $derived(
+		payload === null || view === null
+			? { rows: [], total: 0 }
+			: sessionRows(payload.session, view.window, state.range, state.agent),
+	);
+	const activeSession = $derived(
+		state.view === 'sessions' && selected !== null
+			? (sessionList.rows.find((row) => row.id === selected) ?? null)
+			: null,
+	);
+	const sessionDetailMax = $derived(activeSession?.models[0]?.cost ?? 1);
+
+	$effect(() => {
+		if (activeSession !== null) closeButton?.focus();
+	});
 	const series = $derived(
 		view === null ? null : chartSeries(view.rows, view.window, state.agent),
 	);
@@ -123,7 +142,17 @@
 	}
 
 	function rowLabel(row: { period: string }): string {
-		return tableView === 'monthly' ? formatMonth(row.period) : formatDay(row.period);
+		return state.view === 'monthly' ? formatMonth(row.period) : formatDay(row.period);
+	}
+
+	function openSession(trigger: HTMLElement, id: string): void {
+		sessionTrigger = trigger;
+		selected = id;
+	}
+
+	function closeSession(): void {
+		selected = null;
+		sessionTrigger?.focus({ preventScroll: true });
 	}
 
 	function rangeLabel(range: RangeKey): string {
@@ -134,9 +163,16 @@
 		const restore = (): void => {
 			state = parseState(location.search);
 		};
+		const handleKeydown = (event: KeyboardEvent): void => {
+			if (event.key === 'Escape' && activeSession !== null) closeSession();
+		};
 		window.addEventListener('popstate', restore);
+		window.addEventListener('keydown', handleKeydown);
 		void load();
-		return () => window.removeEventListener('popstate', restore);
+		return () => {
+			window.removeEventListener('popstate', restore);
+			window.removeEventListener('keydown', handleKeydown);
+		};
 	});
 </script>
 
@@ -258,8 +294,13 @@
 						<h2>{agentName}</h2>
 						<p class="muted">
 							{rangeLabel(state.range)} · {formatDay(view.window.start)} – {formatDay(view.window.end)}
-							· {view.kpis.days} {view.kpis.days === 1 ? 'day' : 'days'} · {tableRows.length}
-							{tableRows.length === 1 ? 'row' : 'rows'} · {view.agents.length}
+							· {view.kpis.days} {view.kpis.days === 1 ? 'day' : 'days'} ·
+							{#if state.view === 'sessions'}
+								{sessionList.total} {sessionList.total === 1 ? 'session' : 'sessions'}
+							{:else}
+								{tableRows.length} {tableRows.length === 1 ? 'row' : 'rows'}
+							{/if}
+							· {view.agents.length}
 							{view.agents.length === 1 ? 'agent' : 'agents'}
 						</p>
 					</div>
@@ -434,13 +475,65 @@
 					</section>
 				</div>
 
-				<section class="panel" aria-label="{viewLabel} detail">
-					<div class="panel-head">
-						<h2>{viewLabel} detail</h2>
-						<span class="muted">
-							{tableRows.length} {tableRows.length === 1 ? 'row' : 'rows'}
-						</span>
-					</div>
+				{#if state.view === 'sessions'}
+					<section class="panel" aria-label="Sessions">
+						<div class="panel-head">
+							<h2>Sessions</h2>
+							<span class="muted">
+								{#if sessionList.total > sessionList.rows.length}
+									showing {sessionList.rows.length} of {sessionList.total}
+								{:else}
+									{sessionList.total} {sessionList.total === 1 ? 'session' : 'sessions'}
+								{/if}
+							</span>
+						</div>
+						{#if sessionList.rows.length === 0}
+							<p class="empty">No sessions in this range.</p>
+						{:else}
+							<div class="table-scroll">
+								<table class="table sessions-table">
+									<thead>
+										<tr>
+											<th>Session</th>
+											<th>Agent</th>
+											<th>Last activity</th>
+											<th class="num">Cost</th>
+											<th class="num">Tokens</th>
+										</tr>
+									</thead>
+									<tbody>
+										{#each sessionList.rows as row (row.id)}
+											<tr
+												class:is-on={row.id === selected}
+												tabindex="0"
+												onclick={(event) => openSession(event.currentTarget, row.id)}
+												onkeydown={(event) => {
+													if (event.key === 'Enter' || event.key === ' ') {
+														event.preventDefault();
+														openSession(event.currentTarget, row.id);
+													}
+												}}
+											>
+												<td class="mono">{row.shortId}</td>
+												<td>{agentLabel(row.agent)}</td>
+												<td>{formatDay(row.day)}</td>
+												<td class="num">{money(row.cost)}</td>
+												<td class="num">{tokens(row.tokens)}</td>
+											</tr>
+										{/each}
+									</tbody>
+								</table>
+							</div>
+						{/if}
+					</section>
+				{:else}
+					<section class="panel" aria-label="{viewLabel} detail">
+						<div class="panel-head">
+							<h2>{viewLabel} detail</h2>
+							<span class="muted">
+								{tableRows.length} {tableRows.length === 1 ? 'row' : 'rows'}
+							</span>
+						</div>
 					{#if tableRows.length === 0}
 						<p class="empty">No rows in this range.</p>
 					{:else}
@@ -530,7 +623,88 @@
 						{/if}
 					</section>
 				{/if}
+				{/if}
 			{/if}
 		</main>
+
+		{#if activeSession !== null}
+			<div
+				class="drawer-backdrop"
+				role="presentation"
+				onclick={(event) => {
+					if (event.target === event.currentTarget) closeSession();
+				}}
+			>
+				<div class="drawer" role="dialog" aria-modal="true" aria-label="Session detail">
+					<div class="drawer-head">
+						<div>
+							<h3>Session detail</h3>
+							<p class="muted mono">{activeSession.shortId}</p>
+						</div>
+						<button
+							class="drawer-close"
+							type="button"
+							aria-label="Close session detail"
+							bind:this={closeButton}
+							onclick={closeSession}
+						>
+							×
+						</button>
+					</div>
+					<p class="muted drawer-sub">
+						{agentLabel(activeSession.agent)} · {formatDay(activeSession.day)} ·
+						{money(activeSession.cost)} · {tokens(activeSession.tokens)} tokens
+					</p>
+					{#if activeSession.models.length === 0}
+						<p class="empty">No model data for this session.</p>
+					{:else}
+						<section class="drawer-section">
+							<h4>Models by cost</h4>
+							<div class="detail-bars">
+								{#each activeSession.models as model (model.modelName)}
+									<div class="detail-bar">
+										<div class="detail-bar-label" title={model.modelName}>
+											{model.modelName}{#if model.missingPricing}<span class="badge">unpriced</span>{/if}
+										</div>
+										<div class="agent-bar-track">
+											<div
+												class="agent-bar-fill"
+												style="width: {Math.max(1, (model.cost / sessionDetailMax) * 100)}%; background: var(--accent)"
+											></div>
+										</div>
+										<div class="agent-bar-value">{money(model.cost)}</div>
+									</div>
+								{/each}
+							</div>
+						</section>
+						<section class="drawer-section">
+							<h4>Tokens</h4>
+							<div class="table-scroll">
+								<table class="table detail-tokens">
+									<thead>
+										<tr>
+											<th>Model</th>
+											<th class="num">Input</th>
+											<th class="num">Output</th>
+											<th class="num">Cache read</th>
+										</tr>
+									</thead>
+									<tbody>
+										{#each activeSession.models as model (model.modelName)}
+											<tr>
+												<td>{model.modelName}</td>
+												<td class="num">{tokens(model.inputTokens)}</td>
+												<td class="num">{tokens(model.outputTokens)}</td>
+												<td class="num">{tokens(model.cacheReadTokens)}</td>
+											</tr>
+										{/each}
+									</tbody>
+								</table>
+							</div>
+						</section>
+					{/if}
+				</div>
+			</div>
+		{/if}
 	</div>
 {/if}
