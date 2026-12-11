@@ -70,6 +70,14 @@ _Avoid_: using **Period** for a UI date range
 One conversation of one **Agent**, identified by a session ID.
 _Avoid_: thread
 
+**Turn**:
+One exchange inside a **Session**: a user message plus every **Request** it triggered. The unit of per-conversation usage detail in the usage UI.
+_Avoid_: round, exchange, message
+
+**Request**:
+One API call recorded inside a **Session**. A **Turn** typically contains several Requests (tool loops).
+_Avoid_: call (in UI copy), turn (for a single API call)
+
 **Block**:
 A Claude Code 5-hour billing window.
 _Avoid_: billing window
