@@ -71,3 +71,39 @@ void test('suffix matching prefers the longest matching id', () => {
 	);
 	assert.equal(rows[0]?.title, 'full');
 });
+
+void test('uses the newest custom title when a session was renamed', async () => {
+	const dir = mkdtempSync(join(tmpdir(), 'usage-ui-rename-'));
+	try {
+		const sessionId = 'dddd4444-0000-0000-0000-000000000000';
+		const oldTitle = JSON.stringify({ type: 'custom-title', customTitle: 'Old name', sessionId });
+		const newTitle = JSON.stringify({ type: 'custom-title', customTitle: 'New name', sessionId });
+		const padding = JSON.stringify({ type: 'mode', mode: 'normal' });
+		writeFileSync(join(dir, `${sessionId}.jsonl`), `${oldTitle}\n${padding}\n${padding}\n${newTitle}\n`);
+		const titles = await createTitleSource(dir)();
+		assert.equal(titles.get(sessionId), 'New name');
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
+void test('reads the newest title from a long transcript via its tail', async () => {
+	const dir = mkdtempSync(join(tmpdir(), 'usage-ui-tail-'));
+	try {
+		const sessionId = 'eeee5555-0000-0000-0000-000000000000';
+		const oldTitle = JSON.stringify({ type: 'custom-title', customTitle: 'Old name', sessionId });
+		const newTitle = JSON.stringify({ type: 'custom-title', customTitle: 'New name', sessionId });
+		// ~640KB of padding lines pushes the old title well past any head scan window,
+		// while the new title sits at the end of the file (the rename case).
+		// Each line is >2KB, so 320 lines comfortably exceed TRANSCRIPT_SCAN_BYTES (256KB).
+		const paddingLine = JSON.stringify({ type: 'user', content: 'x'.repeat(2048) });
+		const lines = [oldTitle];
+		for (let i = 0; i < 320; i++) lines.push(paddingLine);
+		lines.push(newTitle);
+		writeFileSync(join(dir, `${sessionId}.jsonl`), `${lines.join('\n')}\n`);
+		const titles = await createTitleSource(dir)();
+		assert.equal(titles.get(sessionId), 'New name');
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
