@@ -73,6 +73,7 @@ export type Dict = {
 	noModelRow: string;
 	noModelSession: string;
 	sessionDetail: string;
+	sessionIdLabel: string;
 	modelsByCost: string;
 	closeSession: string;
 	inclCache: string;
@@ -149,6 +150,7 @@ const en: Dict = {
 	noModelRow: 'No model data for this row.',
 	noModelSession: 'No model data for this session.',
 	sessionDetail: 'Session detail',
+	sessionIdLabel: 'Session id',
 	modelsByCost: 'Models by cost',
 	closeSession: 'Close session detail',
 	inclCache: 'incl. cache',
@@ -225,6 +227,7 @@ const zh: Dict = {
 	noModelRow: '该行没有模型数据。',
 	noModelSession: '该会话没有模型数据。',
 	sessionDetail: '会话明细',
+	sessionIdLabel: '会话 ID',
 	modelsByCost: '按费用排列的模型',
 	closeSession: '关闭会话明细',
 	inclCache: '含缓存',

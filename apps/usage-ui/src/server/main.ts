@@ -1,12 +1,15 @@
 import { existsSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { resolve } from 'node:path';
 import { createUsageServer } from './app.ts';
 import { createCliRunner } from './cli.ts';
+import { createTitleSource } from './titles.ts';
 
 const host = '127.0.0.1';
 const port = resolvePort();
 const distDir = resolve(import.meta.dirname, '../../dist');
 const staticDir = existsSync(distDir) ? distDir : undefined;
+const projectsDir = resolveProjectsDir();
 
 if (staticDir === undefined) {
 	console.warn(
@@ -14,7 +17,11 @@ if (staticDir === undefined) {
 	);
 }
 
-const server = createUsageServer({ runCli: createCliRunner(), staticDir });
+const server = createUsageServer({
+	runCli: createCliRunner(),
+	staticDir,
+	titles: createTitleSource(projectsDir),
+});
 
 server.listen(port, host, () => {
 	console.log(`usage-ui listening on http://${host}:${port}`);
@@ -32,4 +39,10 @@ function resolvePort(): number {
 	const fromEnv = Number(process.env.PORT);
 	if (Number.isInteger(fromEnv) && fromEnv > 0) return fromEnv;
 	return 4317;
+}
+
+function resolveProjectsDir(): string {
+	const fromEnv = process.env.CLAUDE_PROJECTS_DIR;
+	if (fromEnv !== undefined && fromEnv !== '') return fromEnv;
+	return resolve(homedir(), '.claude', 'projects');
 }

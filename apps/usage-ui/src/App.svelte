@@ -577,7 +577,14 @@
 													}
 												}}
 											>
-												<td class="mono">{row.shortId}</td>
+												<td>
+													{#if row.title !== null}
+														<span class="session-title" title={row.title}>{row.title}</span>
+														<span class="muted mono session-id">{row.shortId}</span>
+													{:else}
+														<span class="mono">{row.shortId}</span>
+													{/if}
+												</td>
 												<td>{agentLabel(row.agent)}</td>
 												<td>{formatDay(row.day, locale)}</td>
 												<td class="num">{money(row.cost)}</td>
@@ -708,8 +715,8 @@
 				<div class="drawer" role="dialog" aria-modal="true" aria-label={t.sessionDetail}>
 					<div class="drawer-head">
 						<div>
-							<h3>{t.sessionDetail}</h3>
-							<p class="muted mono">{activeSession.shortId}</p>
+							<h3>{activeSession.title ?? t.sessionDetail}</h3>
+							<p class="muted mono">{activeSession.title === null ? '' : `${t.sessionIdLabel}: `}{activeSession.shortId}</p>
 						</div>
 						<button
 							class="drawer-close"

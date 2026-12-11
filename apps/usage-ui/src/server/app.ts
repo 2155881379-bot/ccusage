@@ -2,10 +2,12 @@ import { readFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { extname, resolve, sep } from 'node:path';
 import { CliError, parsePayload, type CliRunner, type UsagePayload } from './cli.ts';
+import { attachTitles, type TitleSource } from './titles.ts';
 
 export type UsageServerOptions = {
 	runCli: CliRunner;
 	staticDir?: string;
+	titles?: TitleSource;
 };
 
 const CONTENT_TYPES: Record<string, string> = {
@@ -18,7 +20,7 @@ const CONTENT_TYPES: Record<string, string> = {
 	'.woff2': 'font/woff2',
 };
 
-export function createUsageServer({ runCli, staticDir }: UsageServerOptions): Server {
+export function createUsageServer({ runCli, staticDir, titles }: UsageServerOptions): Server {
 	let cached: UsagePayload | null = null;
 	let inFlight: Promise<UsagePayload> | null = null;
 
@@ -29,12 +31,22 @@ export function createUsageServer({ runCli, staticDir }: UsageServerOptions): Se
 		if (inFlight !== null) return inFlight;
 		inFlight = (async () => {
 			const payload = parsePayload(await runCli());
-			cached = payload;
-			return payload;
+			cached = await withTitles(payload);
+			return cached;
 		})().finally(() => {
 			inFlight = null;
 		});
 		return inFlight;
+	};
+
+	const withTitles = async (payload: UsagePayload): Promise<UsagePayload> => {
+		if (titles === undefined) return payload;
+		try {
+			const map = await titles();
+			return { ...payload, session: attachTitles(payload.session as { period: string }[], map) };
+		} catch {
+			return payload;
+		}
 	};
 
 	return createServer((request, response) => {

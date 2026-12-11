@@ -49,6 +49,8 @@ export type SessionRow = {
 	totalTokens?: number;
 	metadata?: { lastActivity?: string };
 	modelBreakdowns?: ModelUsage[];
+	/** Display name enriched by the server; absent when the Agent has none. */
+	title?: string;
 };
 
 export type UsagePayload = {
@@ -306,6 +308,8 @@ export const SESSION_LIMIT = 50;
 export type SessionTableRow = {
 	id: string;
 	shortId: string;
+	/** Server-enriched display name; null when the Agent has no title data. */
+	title: string | null;
 	agent: string;
 	lastActivity: string;
 	day: string;
@@ -338,6 +342,7 @@ export function sessionRows(
 		rows: filtered.slice(0, limit).map(({ session }) => ({
 			id: session.period,
 			shortId: shortSessionId(session.period),
+			title: session.title ?? null,
 			agent: session.agent,
 			lastActivity: session.metadata?.lastActivity ?? '',
 			day: dayOf(session.metadata?.lastActivity),

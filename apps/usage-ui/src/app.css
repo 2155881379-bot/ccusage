@@ -659,6 +659,24 @@ code {
 	white-space: nowrap;
 }
 
+.session-title {
+	display: block;
+	max-width: 220px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-weight: 600;
+}
+
+.session-id {
+	display: block;
+	max-width: 220px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 10px;
+}
+
 .detail-tokens {
 	min-width: 380px;
 }

@@ -11,7 +11,6 @@ const PAYLOAD = JSON.stringify({
 	session: [{ period: 'session-1', totalCost: 1 }],
 	totals: { totalCost: 1, totalTokens: 10 },
 });
-
 async function withServer(
 	runCli: CliRunner,
 	run: (base: string) => Promise<void>,
@@ -113,4 +112,40 @@ void test('rejects output that is not JSON', async () => {
 			assert.match(body.error, /invalid JSON/);
 		},
 	);
+});
+
+void test('enriches session rows with titles from the title source', async () => {
+	const server = createUsageServer({
+		runCli: async () => PAYLOAD,
+		titles: async () => new Map([['session-1', 'Fix the login bug']]),
+	});
+	await new Promise<void>((resolveListen) => server.listen(0, '127.0.0.1', resolveListen));
+	const address = server.address() as AddressInfo;
+	try {
+		const response = await fetch(`http://127.0.0.1:${address.port}/api/usage`);
+		assert.equal(response.status, 200);
+		const body = (await response.json()) as { session: { period: string; title?: string }[] };
+		assert.equal(body.session[0]?.title, 'Fix the login bug');
+	} finally {
+		await new Promise<void>((resolveClose) => server.close(() => resolveClose()));
+	}
+});
+
+void test('a failing title source never fails the payload', async () => {
+	const server = createUsageServer({
+		runCli: async () => PAYLOAD,
+		titles: async () => {
+			throw new Error('disk on fire');
+		},
+	});
+	await new Promise<void>((resolveListen) => server.listen(0, '127.0.0.1', resolveListen));
+	const address = server.address() as AddressInfo;
+	try {
+		const response = await fetch(`http://127.0.0.1:${address.port}/api/usage`);
+		assert.equal(response.status, 200);
+		const body = (await response.json()) as { session: { period: string }[] };
+		assert.equal(body.session.length, 1);
+	} finally {
+		await new Promise<void>((resolveClose) => server.close(() => resolveClose()));
+	}
 });
