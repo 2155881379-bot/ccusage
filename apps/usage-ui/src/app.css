@@ -248,6 +248,39 @@ p {
 	letter-spacing: -0.02em;
 }
 
+.main-actions {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+}
+
+.tabs {
+	display: flex;
+	gap: 2px;
+	border-bottom: 1px solid var(--line);
+}
+
+.tab {
+	margin-bottom: -1px;
+	padding: 8px 12px;
+	border: 0;
+	border-bottom: 2px solid transparent;
+	background: transparent;
+	color: var(--muted);
+	cursor: pointer;
+	font-size: 12px;
+}
+
+.tab:hover {
+	color: var(--ink);
+}
+
+.tab.is-on {
+	border-bottom-color: var(--accent);
+	color: var(--ink);
+	font-weight: 600;
+}
+
 /* KPI strip */
 
 .kpis {
@@ -545,6 +578,60 @@ code {
 	text-decoration: underline;
 }
 
+.mono {
+	font-family: var(--mono);
+	font-size: 12px;
+}
+
+/* Period table and inline breakdown */
+
+.table-scroll {
+	overflow-x: auto;
+}
+
+.period-table {
+	min-width: 560px;
+}
+
+.period-table tbody tr {
+	cursor: pointer;
+}
+
+.period-table tbody tr:hover td {
+	background: #f7f2e8;
+}
+
+.period-table tbody tr.is-on td {
+	background: var(--accent-soft);
+}
+
+.detail-grid {
+	display: flex;
+	flex-direction: column;
+	gap: 18px;
+}
+
+.detail-bars {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.detail-bar {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(80px, 1.2fr) 68px;
+	align-items: center;
+	gap: 10px;
+}
+
+.detail-bar-label {
+	overflow: hidden;
+	font-size: 12px;
+	font-weight: 600;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
 @media (max-width: 900px) {
 	.app {
 		grid-template-columns: minmax(0, 1fr);
@@ -587,5 +674,9 @@ code {
 
 	.agent-bar {
 		grid-template-columns: 110px minmax(0, 1fr) 68px;
+	}
+
+	.main-actions {
+		flex-wrap: wrap;
 	}
 }

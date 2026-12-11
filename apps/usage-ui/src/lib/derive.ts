@@ -162,7 +162,23 @@ export type ModelTotal = {
 	modelName: string;
 	cost: number;
 	tokens: number;
+	inputTokens: number;
+	outputTokens: number;
+	cacheCreationTokens: number;
+	cacheReadTokens: number;
 	missingPricing: boolean;
+};
+
+export type PeriodView = 'daily' | 'weekly' | 'monthly';
+
+export type PeriodTableRow = {
+	key: string;
+	period: string;
+	agentCount: number;
+	cost: number;
+	tokens: number;
+	topModel: string | null;
+	models: ModelTotal[];
 };
 
 export function modelTotals(rows: DailyRow[], agent: string): ModelTotal[] {
@@ -177,14 +193,22 @@ export function modelTotals(rows: DailyRow[], agent: string): ModelTotal[] {
 				modelName: model.modelName,
 				cost: 0,
 				tokens: 0,
+				inputTokens: 0,
+				outputTokens: 0,
+				cacheCreationTokens: 0,
+				cacheReadTokens: 0,
 				missingPricing: false,
 			};
+			const inputTokens = model.inputTokens ?? 0;
+			const outputTokens = model.outputTokens ?? 0;
+			const cacheCreationTokens = model.cacheCreationTokens ?? 0;
+			const cacheReadTokens = model.cacheReadTokens ?? 0;
 			current.cost += model.cost ?? 0;
-			current.tokens +=
-				(model.inputTokens ?? 0) +
-				(model.outputTokens ?? 0) +
-				(model.cacheCreationTokens ?? 0) +
-				(model.cacheReadTokens ?? 0);
+			current.inputTokens += inputTokens;
+			current.outputTokens += outputTokens;
+			current.cacheCreationTokens += cacheCreationTokens;
+			current.cacheReadTokens += cacheReadTokens;
+			current.tokens += inputTokens + outputTokens + cacheCreationTokens + cacheReadTokens;
 			current.missingPricing ||= model.missingPricing === true;
 			totals.set(model.modelName, current);
 		}
@@ -195,6 +219,42 @@ export function modelTotals(rows: DailyRow[], agent: string): ModelTotal[] {
 			right.tokens - left.tokens ||
 			left.modelName.localeCompare(right.modelName),
 	);
+}
+
+export function periodRows(
+	payload: Pick<UsagePayload, 'daily' | 'weekly' | 'monthly'>,
+	view: PeriodView,
+	window: UsageWindow,
+	agent: string,
+): PeriodTableRow[] {
+	const source =
+		view === 'daily'
+			? rowsInWindow(payload.daily, window)
+			: (view === 'weekly' ? payload.weekly : payload.monthly)
+					.filter((row) => overlapsWindow(row.period, view, window))
+					.sort((left, right) => left.period.localeCompare(right.period));
+	const table: PeriodTableRow[] = [];
+	for (const row of source) {
+		const entry = agent === 'all' ? row : row.agents?.find((item) => item.agent === agent);
+		if (entry === undefined) continue;
+		const cost = agent === 'all' ? (row.totalCost ?? 0) : (entry.totalCost ?? 0);
+		const tokens = agent === 'all' ? (row.totalTokens ?? 0) : (entry.totalTokens ?? 0);
+		if (cost === 0 && tokens === 0) continue;
+		const models = modelTotals([row], agent);
+		table.push({
+			key: row.period,
+			period: row.period,
+			agentCount:
+				row.agents?.filter(
+					(item) => (item.totalCost ?? 0) !== 0 || (item.totalTokens ?? 0) !== 0,
+				).length ?? 0,
+			cost,
+			tokens,
+			topModel: models[0]?.modelName ?? null,
+			models,
+		});
+	}
+	return table;
 }
 
 export function agentTotals(rows: DailyRow[]): AgentTotal[] {
@@ -291,6 +351,19 @@ export function deriveUsage(
 		filtered.tokens !== 0 ||
 		agents.some((entry) => entry.agent === state.agent);
 	return { window, rows, agents, kpis, hasUsage };
+}
+
+function overlapsWindow(period: string, view: PeriodView, window: UsageWindow): boolean {
+	const start = view === 'monthly' ? `${period}-01` : period;
+	const end = view === 'monthly' ? monthEnd(period) : addDays(period, 6);
+	if (!DAY_PATTERN.test(start) || !DAY_PATTERN.test(end)) return false;
+	return end >= window.start && start <= window.end;
+}
+
+function monthEnd(period: string): string {
+	const [year, month] = period.split('-').map(Number);
+	if (year === undefined || month === undefined) return '';
+	return new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
 }
 
 function maxCost(points: DailyPoint[]): number {

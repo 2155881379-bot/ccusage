@@ -8,6 +8,7 @@ import {
 	deriveUsage,
 	modelTotals,
 	parseState,
+	periodRows,
 	rowsInWindow,
 	sessionsInWindow,
 	stateToQuery,
@@ -292,6 +293,201 @@ void test('aggregates Models for the current selection and propagates unpriced',
 		],
 	);
 	assert.deepEqual(modelTotals(models, 'gemini'), []);
+});
+
+const WEEKLY: DailyRow[] = [
+	{
+		period: '2025-12-29',
+		totalCost: 20,
+		totalTokens: 200,
+		modelBreakdowns: [
+			{ modelName: 'sonnet', cost: 12, inputTokens: 10, outputTokens: 5, cacheReadTokens: 3 },
+			{ modelName: 'opus', cost: 8, inputTokens: 4 },
+		],
+		agents: [
+			{
+				agent: 'claude',
+				totalCost: 15,
+				totalTokens: 150,
+				modelBreakdowns: [
+					{ modelName: 'claude-opus', cost: 10, inputTokens: 6, outputTokens: 2 },
+					{ modelName: 'claude-sonnet', cost: 5, inputTokens: 3 },
+				],
+			},
+			{
+				agent: 'codex',
+				totalCost: 5,
+				totalTokens: 50,
+				modelBreakdowns: [{ modelName: 'gpt', cost: 5, inputTokens: 1 }],
+			},
+		],
+	},
+	{
+		period: '2026-01-05',
+		totalCost: 7,
+		totalTokens: 70,
+		modelBreakdowns: [{ modelName: 'gpt', cost: 7, inputTokens: 2 }],
+		agents: [
+			{
+				agent: 'codex',
+				totalCost: 7,
+				totalTokens: 70,
+				modelBreakdowns: [{ modelName: 'gpt', cost: 7, inputTokens: 2 }],
+			},
+		],
+	},
+	{
+		period: '2026-01-12',
+		totalCost: 99,
+		totalTokens: 990,
+		modelBreakdowns: [{ modelName: 'x', cost: 99 }],
+		agents: [{ agent: 'claude', totalCost: 99, totalTokens: 990 }],
+	},
+	{
+		period: '2025-12-22',
+		totalCost: 1,
+		totalTokens: 10,
+		modelBreakdowns: [{ modelName: 'old', cost: 1 }],
+		agents: [{ agent: 'claude', totalCost: 1, totalTokens: 10 }],
+	},
+];
+
+const MONTHLY: DailyRow[] = [
+	{
+		period: '2025-12',
+		totalCost: 30,
+		totalTokens: 300,
+		agents: [{ agent: 'claude', totalCost: 30, totalTokens: 300 }],
+	},
+	{
+		period: '2026-01',
+		totalCost: 40,
+		totalTokens: 400,
+		agents: [
+			{ agent: 'claude', totalCost: 25, totalTokens: 250 },
+			{ agent: 'codex', totalCost: 15, totalTokens: 150 },
+		],
+	},
+	{
+		period: '2026-02',
+		totalCost: 50,
+		totalTokens: 500,
+		agents: [{ agent: 'claude', totalCost: 50, totalTokens: 500 }],
+	},
+];
+
+void test('builds daily table rows from Usage days only, ascending', () => {
+	const month = windowOf('30');
+	const all = periodRows({ daily: DAILY, weekly: [], monthly: [] }, 'daily', month, 'all');
+	assert.deepEqual(
+		all.map((row) => [row.key, row.cost, row.tokens, row.agentCount, row.topModel]),
+		[
+			['2026-01-01', 10, 100, 2, null],
+			['2026-01-03', 20, 200, 2, null],
+			['2026-01-10', 5, 50, 1, null],
+		],
+	);
+
+	const claude = periodRows({ daily: DAILY, weekly: [], monthly: [] }, 'daily', month, 'claude');
+	assert.deepEqual(
+		claude.map((row) => [row.key, row.cost, row.tokens]),
+		[
+			['2026-01-01', 6, 60],
+			['2026-01-03', 15, 150],
+		],
+	);
+	assert.deepEqual(
+		periodRows({ daily: DAILY, weekly: [], monthly: [] }, 'daily', windowOf('7'), 'gemini'),
+		[],
+	);
+});
+
+void test('includes Weekly and Monthly buckets only where they overlap the window', () => {
+	const week = windowOf('7');
+	const weekly = periodRows(
+		{ daily: DAILY, weekly: WEEKLY, monthly: MONTHLY },
+		'weekly',
+		week,
+		'all',
+	);
+	assert.deepEqual(
+		weekly.map((row) => [row.key, row.cost, row.tokens, row.agentCount, row.topModel]),
+		[
+			['2025-12-29', 20, 200, 2, 'sonnet'],
+			['2026-01-05', 7, 70, 1, 'gpt'],
+		],
+	);
+
+	const edgeWeekly: DailyRow[] = [
+		{ period: '2025-12-29', totalCost: 1 },
+		{ period: '2025-12-28', totalCost: 1 },
+		{ period: '2026-01-10', totalCost: 1 },
+		{ period: '2026-01-11', totalCost: 1 },
+	];
+	assert.deepEqual(
+		periodRows(
+			{ daily: [], weekly: edgeWeekly, monthly: [] },
+			'weekly',
+			week,
+			'all',
+		).map((row) => row.key),
+		['2025-12-29', '2026-01-10'],
+	);
+
+	assert.deepEqual(
+		periodRows(
+			{ daily: DAILY, weekly: WEEKLY, monthly: MONTHLY },
+			'monthly',
+			week,
+			'all',
+		).map((row) => row.key),
+		['2026-01'],
+	);
+	assert.deepEqual(
+		periodRows(
+			{ daily: DAILY, weekly: WEEKLY, monthly: MONTHLY },
+			'monthly',
+			windowOf('30'),
+			'all',
+		).map((row) => row.key),
+		['2025-12', '2026-01'],
+	);
+	assert.deepEqual(
+		periodRows(
+			{ daily: DAILY, weekly: WEEKLY, monthly: MONTHLY },
+			'monthly',
+			windowOf('all'),
+			'all',
+		).map((row) => row.key),
+		['2026-01'],
+	);
+});
+
+void test('extracts one Agent per table row and orders its breakdown by Cost', () => {
+	const claude = periodRows(
+		{ daily: DAILY, weekly: WEEKLY, monthly: MONTHLY },
+		'weekly',
+		windowOf('7'),
+		'claude',
+	);
+	assert.deepEqual(
+		claude.map((row) => [row.key, row.cost, row.tokens, row.topModel]),
+		[['2025-12-29', 15, 150, 'claude-opus']],
+	);
+	assert.deepEqual(
+		claude[0]?.models.map((model) => model.modelName),
+		['claude-opus', 'claude-sonnet'],
+	);
+	assert.deepEqual(claude[0]?.models[0], {
+		modelName: 'claude-opus',
+		cost: 10,
+		tokens: 8,
+		inputTokens: 6,
+		outputTokens: 2,
+		cacheCreationTokens: 0,
+		cacheReadTokens: 0,
+		missingPricing: false,
+	});
 });
 
 void test('round-trips range, agent, and view through the URL', () => {

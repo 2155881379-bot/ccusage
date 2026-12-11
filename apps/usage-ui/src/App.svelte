@@ -9,12 +9,20 @@
 		deriveUsage,
 		modelTotals,
 		parseState,
+		periodRows,
 		stateToQuery,
 		type RangeKey,
 		type UsagePayload,
 		type UsageState,
+		type ViewKey,
 	} from './lib/derive.ts';
-	import { formatDay, money, percent, tokens } from './lib/format.ts';
+	import { formatDay, formatMonth, money, percent, tokens } from './lib/format.ts';
+
+	const VIEW_TABS: readonly (readonly [ViewKey, string])[] = [
+		['daily', 'Daily'],
+		['weekly', 'Weekly'],
+		['monthly', 'Monthly'],
+	];
 
 	type LoadError = {
 		message: string;
@@ -39,9 +47,21 @@
 	let error = $state<LoadError | null>(null);
 	let loading = $state(true);
 	let refreshing = $state(false);
+	let selected = $state<string | null>(null);
 
 	const view = $derived(payload === null ? null : deriveUsage(payload, state));
 	const agentName = $derived(state.agent === 'all' ? 'All agents' : agentLabel(state.agent));
+	const tableView = $derived(state.view === 'sessions' ? 'daily' : state.view);
+	const viewLabel = $derived(VIEW_TABS.find(([key]) => key === tableView)?.[1] ?? 'Daily');
+	const tableRows = $derived(
+		payload === null || view === null
+			? []
+			: periodRows(payload, tableView, view.window, state.agent),
+	);
+	const activeRow = $derived(
+		tableRows.find((row) => row.key === selected) ?? tableRows[0] ?? null,
+	);
+	const detailMax = $derived(activeRow?.models[0]?.cost ?? 1);
 	const series = $derived(
 		view === null ? null : chartSeries(view.rows, view.window, state.agent),
 	);
@@ -83,6 +103,9 @@
 
 	function updateState(patch: Partial<UsageState>): void {
 		state = { ...state, ...patch };
+		if (patch.range !== undefined || patch.agent !== undefined || patch.view !== undefined) {
+			selected = null;
+		}
 		const query = stateToQuery(state);
 		history.replaceState(null, '', query === '' ? location.pathname : `${location.pathname}${query}`);
 	}
@@ -93,6 +116,14 @@
 
 	function setAgent(agent: string): void {
 		updateState({ agent });
+	}
+
+	function setView(view: ViewKey): void {
+		updateState({ view });
+	}
+
+	function rowLabel(row: { period: string }): string {
+		return tableView === 'monthly' ? formatMonth(row.period) : formatDay(row.period);
 	}
 
 	function rangeLabel(range: RangeKey): string {
@@ -227,18 +258,35 @@
 						<h2>{agentName}</h2>
 						<p class="muted">
 							{rangeLabel(state.range)} · {formatDay(view.window.start)} – {formatDay(view.window.end)}
-							· {view.kpis.days} {view.kpis.days === 1 ? 'day' : 'days'} with usage · {view.agents.length}
+							· {view.kpis.days} {view.kpis.days === 1 ? 'day' : 'days'} · {tableRows.length}
+							{tableRows.length === 1 ? 'row' : 'rows'} · {view.agents.length}
 							{view.agents.length === 1 ? 'agent' : 'agents'}
 						</p>
 					</div>
-					<button
-						class="refresh"
-						type="button"
-						onclick={() => load(true)}
-						disabled={loading || refreshing}
-					>
-						{refreshing ? 'Refreshing…' : 'Refresh'}
-					</button>
+					<div class="main-actions">
+						<div class="tabs" role="tablist" aria-label="Table view">
+							{#each VIEW_TABS as [key, label] (key)}
+								<button
+									class="tab"
+									class:is-on={state.view === key}
+									type="button"
+									role="tab"
+									aria-selected={state.view === key}
+									onclick={() => setView(key)}
+								>
+									{label}
+								</button>
+							{/each}
+						</div>
+						<button
+							class="refresh"
+							type="button"
+							onclick={() => load(true)}
+							disabled={loading || refreshing}
+						>
+							{refreshing ? 'Refreshing…' : 'Refresh'}
+						</button>
+					</div>
 				</header>
 
 				{#if state.agent !== 'all' && !view.hasUsage}
@@ -385,6 +433,103 @@
 						{/if}
 					</section>
 				</div>
+
+				<section class="panel" aria-label="{viewLabel} detail">
+					<div class="panel-head">
+						<h2>{viewLabel} detail</h2>
+						<span class="muted">
+							{tableRows.length} {tableRows.length === 1 ? 'row' : 'rows'}
+						</span>
+					</div>
+					{#if tableRows.length === 0}
+						<p class="empty">No rows in this range.</p>
+					{:else}
+						<div class="table-scroll">
+							<table class="table period-table">
+								<thead>
+									<tr>
+										<th>Period</th>
+										<th>Agent</th>
+										<th class="num">Cost</th>
+										<th class="num">Tokens</th>
+										<th>Top model</th>
+									</tr>
+								</thead>
+								<tbody>
+									{#each tableRows as row (row.key)}
+										<tr
+											class:is-on={row.key === activeRow?.key}
+											onclick={() => (selected = row.key)}
+										>
+											<td class="mono">{rowLabel(row)}</td>
+											<td>
+												{state.agent === 'all'
+													? `${row.agentCount} ${row.agentCount === 1 ? 'agent' : 'agents'}`
+													: agentLabel(state.agent)}
+											</td>
+											<td class="num">{money(row.cost)}</td>
+											<td class="num">{tokens(row.tokens)}</td>
+											<td>{row.topModel ?? '—'}</td>
+										</tr>
+									{/each}
+								</tbody>
+							</table>
+						</div>
+					{/if}
+				</section>
+
+				{#if activeRow !== null && tableRows.length > 0}
+					<section class="panel" aria-label="Model breakdown">
+						<div class="panel-head">
+							<h2>Model breakdown</h2>
+							<span class="muted mono">{rowLabel(activeRow)}</span>
+						</div>
+						{#if activeRow.models.length === 0}
+							<p class="empty">No model data for this row.</p>
+						{:else}
+							<div class="detail-grid">
+								<div class="detail-bars">
+									{#each activeRow.models as model (model.modelName)}
+										<div class="detail-bar">
+											<div class="detail-bar-label" title={model.modelName}>
+												{model.modelName}{#if model.missingPricing}<span class="badge">unpriced</span>{/if}
+											</div>
+											<div class="agent-bar-track">
+												<div
+													class="agent-bar-fill"
+													style="width: {Math.max(1, (model.cost / detailMax) * 100)}%; background: var(--accent)"
+												></div>
+											</div>
+											<div class="agent-bar-value">{money(model.cost)}</div>
+										</div>
+									{/each}
+								</div>
+								<div class="table-scroll">
+									<table class="table detail-tokens">
+										<thead>
+											<tr>
+												<th>Model</th>
+												<th class="num">Input</th>
+												<th class="num">Output</th>
+												<th class="num">Cache read</th>
+											</tr>
+										</thead>
+										<tbody>
+											{#each activeRow.models as model (model.modelName)}
+												<tr>
+													<td>{model.modelName}</td>
+													<td class="num">{tokens(model.inputTokens)}</td>
+													<td class="num">{tokens(model.outputTokens)}</td>
+													<td class="num">{tokens(model.cacheReadTokens)}</td>
+												</tr>
+											{/each}
+										</tbody>
+									</table>
+								</div>
+							</div>
+						{/if}
+					</section>
+				{/if}
 			{/if}
 		</main>
 	</div>

@@ -21,6 +21,12 @@ export function formatDay(period: string): string {
 	return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
+export function formatMonth(period: string): string {
+	const date = new Date(`${period}-01T00:00:00`);
+	if (Number.isNaN(date.getTime())) return period;
+	return date.toLocaleDateString(undefined, { month: 'short', year: 'numeric' });
+}
+
 export function percent(value: number, total: number): number {
 	if (total <= 0) return 0;
 	return Math.round((value / total) * 100);
