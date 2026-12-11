@@ -94,6 +94,25 @@ export type Dict = {
 	kpiSessions: string;
 	kpiAvgDay: string;
 	chartAria(label: string, start: string, end: string, compare: string | null): string;
+	turnsTab: string;
+	overviewTab: string;
+	turnsTitle: string;
+	turnsLoading: string;
+	turnsEmpty: string;
+	turnsUnattributed: string;
+	turnsSourceMagpie: string;
+	turnsSourceTranscript: string;
+	turnsUnavailableNote: string;
+	turnsNoMagpieNote: string;
+	colRequests: string;
+	colTime: string;
+	colThinking: string;
+	colProvider: string;
+	colLatency: string;
+	colTtft: string;
+	colStatus: string;
+	badgeAutoCall: string;
+	requestCount(count: number): string;
 };
 
 const en: Dict = {
@@ -166,6 +185,25 @@ const en: Dict = {
 	colInput: 'Input',
 	colOutput: 'Output',
 	colCacheRead: 'Cache read',
+	turnsTab: 'Turns',
+	overviewTab: 'Overview',
+	turnsTitle: 'Turns',
+	turnsLoading: 'Loading turns…',
+	turnsEmpty: 'No turns recorded for this session.',
+	turnsUnattributed: 'Unattributed calls (before the first saved prompt)',
+	turnsSourceMagpie: 'Cost from magpie actual routing',
+	turnsSourceTranscript: 'No magpie data — transcript stats',
+	turnsUnavailableNote: 'Could not reach magpie — transcript stats',
+	turnsNoMagpieNote: 'No magpie data for this session — transcript stats',
+	colRequests: 'Calls',
+	colTime: 'Time',
+	colThinking: 'Thinking',
+	colProvider: 'Provider',
+	colLatency: 'Latency',
+	colTtft: 'TTFT',
+	colStatus: 'Status',
+	badgeAutoCall: 'auto',
+	requestCount: (count) => `${count} ${count === 1 ? 'call' : 'calls'}`,
 	kpiCost: 'Cost',
 	kpiTokens: 'Tokens',
 	kpiSessions: 'Sessions',
@@ -243,6 +281,25 @@ const zh: Dict = {
 	colInput: '输入',
 	colOutput: '输出',
 	colCacheRead: '缓存读取',
+	turnsTab: '轮次',
+	overviewTab: '概览',
+	turnsTitle: '轮次',
+	turnsLoading: '正在加载轮次…',
+	turnsEmpty: '该会话没有记录轮次。',
+	turnsUnattributed: '未归属调用（首条保存的对话之前）',
+	turnsSourceMagpie: '费用来自 magpie 实际路由',
+	turnsSourceTranscript: '无 magpie 数据——transcript 统计',
+	turnsUnavailableNote: '无法连接 magpie——显示 transcript 统计',
+	turnsNoMagpieNote: '该会话无 magpie 数据——显示 transcript 统计',
+	colRequests: '调用',
+	colTime: '时间',
+	colThinking: '思维',
+	colProvider: '提供商',
+	colLatency: '耗时',
+	colTtft: '首字延迟',
+	colStatus: '状态',
+	badgeAutoCall: '自动',
+	requestCount: (count) => `${count} 次调用`,
 	kpiCost: '费用',
 	kpiTokens: 'Tokens',
 	kpiSessions: '会话',

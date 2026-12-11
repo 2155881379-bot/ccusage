@@ -3,11 +3,14 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { extname, resolve, sep } from 'node:path';
 import { CliError, parsePayload, type CliRunner, type UsagePayload } from './cli.ts';
 import { attachTitles, type TitleSource } from './titles.ts';
+import type { TurnsSource } from './turns-endpoint.ts';
 
 export type UsageServerOptions = {
 	runCli: CliRunner;
 	staticDir?: string;
 	titles?: TitleSource;
+	turns?: TurnsSource;
+	invalidateTurns?: () => void;
 };
 
 const CONTENT_TYPES: Record<string, string> = {
@@ -20,12 +23,15 @@ const CONTENT_TYPES: Record<string, string> = {
 	'.woff2': 'font/woff2',
 };
 
-export function createUsageServer({ runCli, staticDir, titles }: UsageServerOptions): Server {
+export function createUsageServer({ runCli, staticDir, titles, turns, invalidateTurns }: UsageServerOptions): Server {
 	let cached: UsagePayload | null = null;
 	let inFlight: Promise<UsagePayload> | null = null;
 
 	const load = (refresh: boolean): Promise<UsagePayload> => {
-		if (refresh) cached = null;
+		if (refresh) {
+			cached = null;
+			invalidateTurns?.();
+		}
 		const current = cached;
 		if (current !== null) return Promise.resolve(current);
 		if (inFlight !== null) return inFlight;
@@ -83,6 +89,25 @@ export function createUsageServer({ runCli, staticDir, titles }: UsageServerOpti
 						error: cause instanceof Error ? cause.message : String(cause),
 					});
 				}
+			}
+			return;
+		}
+
+		if (url.pathname === '/api/turns') {
+			if (request.method !== 'GET' && request.method !== 'HEAD') {
+				sendJson(response, 405, { error: 'method not allowed' });
+				return;
+			}
+			const sessionId = url.searchParams.get('session') ?? '';
+			if (sessionId === '' || turns === undefined) {
+				sendJson(response, 400, { error: 'missing session id' });
+				return;
+			}
+			try {
+				sendJson(response, 200, await turns(sessionId));
+			} catch {
+				// Turns are an enhancement; a failure degrades to an empty answer.
+				sendJson(response, 200, { source: 'transcript', turns: [] });
 			}
 			return;
 		}

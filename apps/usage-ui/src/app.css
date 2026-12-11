@@ -735,6 +735,28 @@ code {
 	border-bottom: 1px solid var(--line);
 }
 
+.drawer-tabs {
+	margin-top: 12px;
+}
+
+.turns-source {
+	margin: 0 0 10px;
+}
+
+.turns-table td {
+	max-width: 260px;
+	overflow-wrap: anywhere;
+}
+
+.turn-requests-row td {
+	padding: 0;
+	background: var(--bg-soft, #faf7f2);
+}
+
+.turn-requests {
+	font-size: 0.85em;
+}
+
 .drawer-section {
 	margin-top: 20px;
 }

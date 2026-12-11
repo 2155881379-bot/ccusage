@@ -127,6 +127,23 @@ void test('joins magpie requests into turns by boundary timestamps', () => {
 	assert.equal(joined[2]?.requests.length, 1);
 });
 
+void test('joins across timezones: magpie offset times compare as instants', () => {
+	const turns: Turn[] = [
+		{ openedAt: '2026-12-01T10:01:00Z', promptPreview: 'First question', inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, reasoningTokens: 0, models: [], requests: [] },
+		{ openedAt: '2026-12-01T10:05:00Z', promptPreview: 'Second question', inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, reasoningTokens: 0, models: [], requests: [] },
+	];
+	// 18:31+08:00 == 10:31Z, after the 10:05Z boundary -> second turn.
+	// 18:04:59+08:00 == 10:04:59Z, between the boundaries -> first turn.
+	// String comparison would put both "+08:00" strings after both "Z" strings,
+	// sending 10:04:59Z's request to the second turn.
+	const joined = joinRequests(turns, [
+		request('2026-12-01T18:31:00+08:00'),
+		request('2026-12-01T18:04:59+08:00'),
+	]);
+	assert.equal(joined[0]?.requests.length, 1);
+	assert.equal(joined[1]?.requests.length, 1);
+});
+
 void test('turnTotals sums magpie cost and counts requests', () => {
 	const turn: Turn = {
 		openedAt: '2026-12-01T10:01:00Z',

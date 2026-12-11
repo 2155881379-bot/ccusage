@@ -235,20 +235,29 @@ function sumStats(entries: { input: number; output: number; cacheRead: number; c
 /**
  * Joins magpie request rows into fallback turns by timestamp: each request
  * belongs to the latest Turn opened at or before the request's time; requests
- * before every boundary go to the leading unattributed Turn.
+ * before every boundary go to the leading unattributed Turn. Timestamps are
+ * compared as instants: transcript times are UTC (Z) while magpie rows carry
+ * a local offset (+08:00), so string comparison would misgroup them.
  */
 export function joinRequests(turns: Turn[], requests: MagpieRequestRow[]): Turn[] {
-	const sorted = [...turns].sort((a, b) => (a.openedAt ?? '').localeCompare(b.openedAt ?? ''));
+	const sorted = [...turns].sort((a, b) => epochOf(a.openedAt) - epochOf(b.openedAt));
 	const joined = sorted.map((turn) => ({ ...turn, requests: [] }));
 	for (const request of requests) {
+		const at = epochOf(request.at);
 		let target: Turn | undefined;
 		for (const turn of joined) {
-			if (turn.openedAt !== null && turn.openedAt <= request.at) target = turn;
+			if (turn.openedAt !== null && epochOf(turn.openedAt) <= at) target = turn;
 		}
 		if (target === undefined) target = joined.find((turn) => turn.openedAt === null) ?? joined[0];
 		if (target !== undefined) target.requests.push(request);
 	}
 	return joined.filter((turn) => turn.openedAt !== null || turn.requests.length > 0);
+}
+
+function epochOf(value: string | null): number {
+	if (value === null) return Number.NEGATIVE_INFINITY;
+	const parsed = Date.parse(value);
+	return Number.isNaN(parsed) ? Number.NEGATIVE_INFINITY : parsed;
 }
 
 /** Aggregated per-turn totals for display: magpie rows win when present. */

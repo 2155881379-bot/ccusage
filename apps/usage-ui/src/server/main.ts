@@ -3,7 +3,9 @@ import { homedir } from 'node:os';
 import { resolve } from 'node:path';
 import { createUsageServer } from './app.ts';
 import { createCliRunner } from './cli.ts';
+import { createMagpieClient, resolveGatewayAddr } from './magpie.ts';
 import { createTitleSource } from './titles.ts';
+import { createTurnsSource } from './turns-endpoint.ts';
 
 const host = '127.0.0.1';
 const port = resolvePort();
@@ -17,10 +19,22 @@ if (staticDir === undefined) {
 	);
 }
 
+const gatewayAddr = await resolveGatewayAddr();
+if (gatewayAddr === null) {
+	console.warn('magpie gateway not found; the Turns tab will show transcript stats only.');
+}
+
+const { source: turnsSource, invalidate } = createTurnsSource({
+	magpie: createMagpieClient(gatewayAddr),
+	projectsDir,
+});
+
 const server = createUsageServer({
 	runCli: createCliRunner(),
 	staticDir,
 	titles: createTitleSource(projectsDir),
+	turns: turnsSource,
+	invalidateTurns: invalidate,
 });
 
 server.listen(port, host, () => {

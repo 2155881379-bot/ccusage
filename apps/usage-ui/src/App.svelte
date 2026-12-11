@@ -20,6 +20,7 @@
 	} from './lib/derive.ts';
 	import { formatDay, formatMonth, money, percent, tokens } from './lib/format.ts';
 	import { LOCALES, LOCALE_STORAGE_KEY, getDict, readLocale, type Locale } from './lib/i18n.ts';
+	import type { TurnsPayload } from './lib/turns.ts';
 
 	const VIEW_TABS: readonly ViewKey[] = ['daily', 'weekly', 'monthly', 'sessions'];
 
@@ -50,6 +51,13 @@
 	let selected = $state<string | null>(null);
 	let sessionTrigger: HTMLElement | null = null;
 	let closeButton = $state<HTMLButtonElement | null>(null);
+	let drawerTab = $state<'overview' | 'turns'>('overview');
+	let turnsPayload = $state<TurnsPayload | null>(null);
+	let turnsLoading = $state(false);
+	let turnsFailed = $state(false);
+	let expandedTurn = $state<number | null>(null);
+
+	const activeTurns = $derived(turnsPayload?.turns ?? []);
 
 	const view = $derived(payload === null ? null : deriveUsage(payload, state));
 	const t = $derived(getDict(locale));
@@ -151,11 +159,36 @@
 	function openSession(trigger: HTMLElement, id: string): void {
 		sessionTrigger = trigger;
 		selected = id;
+		drawerTab = 'overview';
 	}
 
 	function closeSession(): void {
 		selected = null;
 		sessionTrigger?.focus({ preventScroll: true });
+	}
+
+	async function loadTurns(sessionId: string): Promise<void> {
+		turnsLoading = true;
+		turnsFailed = false;
+		expandedTurn = null;
+		try {
+			const response = await fetch(`/api/turns?session=${encodeURIComponent(sessionId)}`);
+			const body: unknown = await response.json().catch(() => null);
+			if (!response.ok || body === null || typeof body !== 'object') throw new Error('bad turns response');
+			turnsPayload = body as TurnsPayload;
+		} catch {
+			turnsPayload = { source: 'transcript', turns: [] };
+			turnsFailed = true;
+		} finally {
+			turnsLoading = false;
+		}
+	}
+
+	function setDrawerTab(tab: 'overview' | 'turns'): void {
+		drawerTab = tab;
+		if (tab === 'turns' && turnsPayload === null && activeSession !== null) {
+			void loadTurns(activeSession.id);
+		}
 	}
 
 	function rangeLabel(range: RangeKey): string {
@@ -732,52 +765,175 @@
 						{agentLabel(activeSession.agent)} · {formatDay(activeSession.day, locale)} ·
 						{money(activeSession.cost)} · {tokens(activeSession.tokens)} {t.tokensSuffix}
 					</p>
-					{#if activeSession.models.length === 0}
-						<p class="empty">{t.noModelSession}</p>
+					<div class="tabs drawer-tabs" role="tablist" aria-label={t.sessionDetail}>
+						<button
+							class="tab"
+							class:is-on={drawerTab === 'overview'}
+							type="button"
+							role="tab"
+							aria-selected={drawerTab === 'overview'}
+							onclick={() => setDrawerTab('overview')}
+						>
+							{t.overviewTab}
+						</button>
+						<button
+							class="tab"
+							class:is-on={drawerTab === 'turns'}
+							type="button"
+							role="tab"
+							aria-selected={drawerTab === 'turns'}
+							onclick={() => setDrawerTab('turns')}
+						>
+							{t.turnsTab}
+						</button>
+					</div>
+					{#if drawerTab === 'overview'}
+						{#if activeSession.models.length === 0}
+							<p class="empty">{t.noModelSession}</p>
+						{:else}
+							<section class="drawer-section">
+								<h4>{t.modelsByCost}</h4>
+								<div class="detail-bars">
+									{#each activeSession.models as model (model.modelName)}
+										<div class="detail-bar">
+											<div class="detail-bar-label" title={model.modelName}>
+												{@render modelName(model)}
+											</div>
+											<div class="agent-bar-track">
+												<div
+													class="agent-bar-fill"
+													style="width: {Math.max(1, (model.cost / sessionDetailMax) * 100)}%; background: var(--accent)"
+												></div>
+											</div>
+											<div class="agent-bar-value">{money(model.cost)}</div>
+										</div>
+									{/each}
+								</div>
+							</section>
+							<section class="drawer-section">
+								<h4>{t.colTokens}</h4>
+								<div class="table-scroll">
+									<table class="table detail-tokens">
+										<thead>
+											<tr>
+												<th>{t.colModel}</th>
+												<th class="num">{t.colInput}</th>
+												<th class="num">{t.colOutput}</th>
+												<th class="num">{t.colCacheRead}</th>
+											</tr>
+										</thead>
+										<tbody>
+											{#each activeSession.models as model (model.modelName)}
+												<tr>
+													<td>{@render modelName(model)}</td>
+													<td class="num">{tokens(model.inputTokens)}</td>
+													<td class="num">{tokens(model.outputTokens)}</td>
+													<td class="num">{tokens(model.cacheReadTokens)}</td>
+												</tr>
+											{/each}
+										</tbody>
+									</table>
+								</div>
+							</section>
+						{/if}
 					{:else}
 						<section class="drawer-section">
-							<h4>{t.modelsByCost}</h4>
-							<div class="detail-bars">
-								{#each activeSession.models as model (model.modelName)}
-									<div class="detail-bar">
-										<div class="detail-bar-label" title={model.modelName}>
-											{@render modelName(model)}
-										</div>
-										<div class="agent-bar-track">
-											<div
-												class="agent-bar-fill"
-												style="width: {Math.max(1, (model.cost / sessionDetailMax) * 100)}%; background: var(--accent)"
-											></div>
-										</div>
-										<div class="agent-bar-value">{money(model.cost)}</div>
-									</div>
-								{/each}
-							</div>
-						</section>
-						<section class="drawer-section">
-							<h4>{t.colTokens}</h4>
-							<div class="table-scroll">
-								<table class="table detail-tokens">
-									<thead>
-										<tr>
-											<th>{t.colModel}</th>
-											<th class="num">{t.colInput}</th>
-											<th class="num">{t.colOutput}</th>
-											<th class="num">{t.colCacheRead}</th>
-										</tr>
-									</thead>
-									<tbody>
-										{#each activeSession.models as model (model.modelName)}
+							<p class="muted turns-source">
+								{#if turnsFailed}
+									{t.turnsUnavailableNote}
+								{:else if turnsPayload?.source === 'magpie'}
+									{t.turnsSourceMagpie}
+								{:else}
+									{t.turnsNoMagpieNote}
+								{/if}
+							</p>
+							{#if turnsLoading}
+								<p class="empty">{t.turnsLoading}</p>
+							{:else if activeTurns.length === 0}
+								<p class="empty">{t.turnsEmpty}</p>
+							{:else}
+								<div class="table-scroll">
+									<table class="table turns-table">
+										<thead>
 											<tr>
-												<td>{@render modelName(model)}</td>
-												<td class="num">{tokens(model.inputTokens)}</td>
-												<td class="num">{tokens(model.outputTokens)}</td>
-												<td class="num">{tokens(model.cacheReadTokens)}</td>
+												<th>{t.colTime}</th>
+												<th>{t.turnsTitle}</th>
+												<th class="num">{t.colCost}</th>
+												<th class="num">{t.colInput}</th>
+												<th class="num">{t.colOutput}</th>
+												<th class="num">{t.colCacheRead}</th>
+												<th class="num">{t.colThinking}</th>
+												<th>{t.colModel}</th>
+												<th class="num">{t.colRequests}</th>
 											</tr>
-										{/each}
-									</tbody>
-								</table>
-							</div>
+										</thead>
+										<tbody>
+											{#each activeTurns as turn, index (index)}
+												<tr
+													class:is-on={expandedTurn === index}
+													tabindex="0"
+													onclick={() => (expandedTurn = expandedTurn === index ? null : index)}
+													onkeydown={(event) => {
+														if (event.key === 'Enter' || event.key === ' ') {
+															event.preventDefault();
+															expandedTurn = expandedTurn === index ? null : index;
+														}
+													}}
+												>
+													<td class="mono">{turn.openedAt === null ? '—' : formatDay(turn.openedAt.slice(0, 10), locale)}</td>
+													<td>
+														<span class="session-title" title={turn.promptPreview ?? ''}>
+															{turn.openedAt === null ? t.turnsUnattributed : (turn.promptPreview ?? t.turnsTitle)}
+														</span>
+													</td>
+													<td class="num">{turn.cost === null ? '—' : money(turn.cost)}</td>
+													<td class="num">{tokens(turn.inputTokens)}</td>
+													<td class="num">{tokens(turn.outputTokens)}</td>
+													<td class="num">{tokens(turn.cacheReadTokens)}</td>
+													<td class="num">{tokens(turn.reasoningTokens)}</td>
+													<td>{turn.models[0] ?? '—'}</td>
+													<td class="num">{t.requestCount(turn.requestCount)}</td>
+												</tr>
+												{#if expandedTurn === index}
+													<tr class="turn-requests-row">
+														<td colspan="9">
+															<table class="table turn-requests">
+																<thead>
+																	<tr>
+																		<th>{t.colTime}</th>
+																		<th>{t.colModel}</th>
+																		<th>{t.colProvider}</th>
+																		<th class="num">{t.colCost}</th>
+																		<th class="num">{t.colLatency}</th>
+																		<th class="num">{t.colTtft}</th>
+																		<th class="num">{t.colStatus}</th>
+																	</tr>
+																</thead>
+																<tbody>
+																	{#each turn.requests as request (request.at + request.model)}
+																		<tr>
+																			<td class="mono">{new Date(request.at).toLocaleTimeString(locale === 'zh' ? 'zh-CN' : 'en-US')}</td>
+																			<td>
+																				{request.served ?? request.model ?? '—'}
+																				{#if request.kind !== null}<span class="badge">{t.badgeAutoCall}</span>{/if}
+																			</td>
+																			<td>{request.provider ?? '—'}</td>
+																			<td class="num">{request.cost === null ? '—' : money(request.cost)}</td>
+																			<td class="num">{request.durationMs === null ? '—' : `${(request.durationMs / 1000).toFixed(1)}s`}</td>
+																			<td class="num">{request.timeToFirstTokenMs === null ? '—' : `${(request.timeToFirstTokenMs / 1000).toFixed(1)}s`}</td>
+																			<td class="num">{request.status ?? '—'}</td>
+																		</tr>
+																	{/each}
+																</tbody>
+															</table>
+														</td>
+													</tr>
+												{/if}
+											{/each}
+										</tbody>
+									</table>
+								</div>
+							{/if}
 						</section>
 					{/if}
 				</div>
